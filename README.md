@@ -45,7 +45,7 @@ There is no database. Tokens sit in the visitor's own browser in a cookie sealed
 Everything is plain JavaScript, with nothing to install.
 
 ```sh
-node --test                    # 36 tests
+node --test                    # 37 tests
 node server/node.js --mock     # the connected page, with a stand-in for Hevy and a made-up athlete
 ```
 

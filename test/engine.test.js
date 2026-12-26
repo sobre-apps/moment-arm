@@ -177,3 +177,35 @@ test('reading a Hevy history end to end', () => {
   assert.deepEqual(log.aside.map((a) => a.title), ['Pull Up (Band)']);
   assert.ok(!log.placed.some((p) => /Bench/.test(p.title)));
 });
+
+test('a history written the way the live Hevy API writes it is read correctly', () => {
+  // Same fields, order, time format and unrounded pounds as real answers. The numbers are ours.
+  const set = (id, day, over) => ({
+    workout_id: `w${day}`, workout_title: 'Pull', workout_start_time: `2026-12-${day}T18:14:51+00:00`, workout_end_time: `2026-12-${day}T19:09:45+00:00`,
+    exercise_template_id: id, weight_kg: null, reps: null, distance_meters: null, duration_seconds: null, rpe: null, custom_metric: null, set_type: 'normal', ...over,
+  });
+  const templates = [
+    { id: 'W', title: 'Pull Up (Weighted)', type: 'bodyweight_weighted' },
+    { id: 'A', title: 'Pull Up (Assisted)', type: 'bodyweight_assisted' },
+    { id: 'R', title: 'Pull Up', type: 'reps_only' },
+    { id: 'H', title: 'Front Lever Hold', type: 'duration' },
+  ];
+  const history = {
+    W: [set('W', '19', { weight_kg: 11.33981, reps: 5, rpe: 9 }), set('W', '19', { weight_kg: 4.5359237, reps: 8, set_type: 'warmup' }), set('W', '12', { weight_kg: 9.07184, reps: 5 })],
+    A: [set('A', '12', { weight_kg: 20.41168092460379, reps: 8 })],
+    R: [set('R', '12', { reps: 9 })],
+    H: [set('H', '19', { duration_seconds: 7 })],
+  };
+  const { lines, placed, aside } = readLog({ templates, history, weights: [{ t: Date.parse('2026-12-01'), kg: 70 }] });
+  const pull = lines.get('pull');
+  assert.deepEqual(placed.map((p) => p.variation), ['weighted', 'assisted', 'pull', 'full']);
+  assert.equal(aside.length, 0);
+  assert.equal(pull.length, 4, 'the warm-up is left out');
+  assert.equal(new Date(pull.at(-1).t).toISOString(), '2026-12-19T18:14:51.000Z');
+  assert.equal(pull.at(-1).rpe, 9);
+  // Added weight makes it harder, help makes it easier.
+  const of = (v) => pull.find((x) => x.variation === v).load;
+  assert.ok(of('weighted') > of('pull') && of('pull') > of('assisted'));
+  assert.ok(Math.abs(of('pull') - of('assisted') - 20.41168092460379 / 70) < 1e-9);
+  assert.deepEqual(lines.get('front-lever').map((x) => x.seconds), [7]);
+});
