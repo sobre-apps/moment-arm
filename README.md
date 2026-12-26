@@ -38,7 +38,7 @@ The tests build athletes whose true strength is known, write their logbooks with
 
 ## Privacy
 
-There is no database. Tokens sit in the visitor's own browser in a cookie sealed with AES-GCM; the server passes on the six requests above and keeps nothing. No analytics, no third-party script, font or image. (Netlify’s free plan adds its own badge in the corner of the page; it is served from the same address and sends nothing.) See `public/privacy.html`.
+There is no database. Tokens sit in the visitor's own browser in a cookie sealed with AES-GCM; the server passes on the six requests above and keeps nothing. No analytics, no third-party script, font or image. (Netlify’s free plan adds its own badge in the corner of the page; it is served from the same address and does nothing unless you press it.) See `public/privacy.html`.
 
 ## Run it
 
