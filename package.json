@@ -1,0 +1,13 @@
+{
+  "name": "moment-arm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Every calisthenics variation you log in Hevy, on one line.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node server/dev.js"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT"
+}
