@@ -4,6 +4,9 @@ import { expectedHold, expectedReps } from './strength.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const nearest = (x, step) => Math.round(x / step) * step;
+const LB = 0.45359237;
+/** The smallest jumps people can load, in kilos: plates, and help from a machine. */
+export const steps = (unit) => (unit === 'lbs' ? { plate: 2.5 * LB, list: 5 * LB, help: 10 * LB } : { plate: 1.25, list: 2.5, help: 5 });
 
 /**
  * Statics: work at about 60 % of what you could hold, for some 45 seconds in all,
@@ -27,19 +30,20 @@ function holds(fam, level, fit, used) {
 }
 
 /** Pull-ups, dips: sets of 5 or 6 with two reps left, at whatever load that takes. */
-function loaded(fam, level, fit, bodyKg) {
+function loaded(fam, level, fit, bodyKg, unit) {
+  const step = steps(unit);
   const plain = fam.variations.find((v) => v.id === (fam.id === 'pull' ? 'pull' : fam.id));
   const M = plain.load;
   const want = level / (1 + 7 / fit.perRep); // a load good for seven reps
   if (bodyKg && want > M + 2.5 / bodyKg) {
-    const kg = nearest(((want - M) * bodyKg) / fam.weight, 1.25);
+    const kg = nearest(((want - M) * bodyKg) / fam.weight, step.plate);
     return [{ variation: 'weighted', sets: 4, reps: 5, kg, max: expectedReps(M + (kg * fam.weight) / bodyKg, level, fit.perRep), rest: 180 }];
   }
   if (level >= M * (1 + 3 / fit.perRep)) {
     const max = expectedReps(M, level, fit.perRep);
     return [{ variation: plain.id, sets: 4, reps: clamp(max - 2, 2, 8), max, rest: 150 }];
   }
-  const kg = bodyKg ? Math.max(5, nearest((M - want) * bodyKg, 5)) : null;
+  const kg = bodyKg ? Math.max(step.help, nearest((M - want) * bodyKg, step.help)) : null;
   return [{ variation: 'assisted', sets: 4, reps: 5, kg, max: kg ? expectedReps(M - kg / bodyKg, level, fit.perRep) : null, rest: 150 }];
 }
 
@@ -54,26 +58,40 @@ function reps(fam, level, fit) {
   return [{ variation: work.v.id, sets: 4, reps: clamp(work.max - 2, 3, 12), max: work.max, rest: 120 }];
 }
 
-export function nextSession(fam, level, fit, bodyKg, used = new Set()) {
+export function nextSession(fam, level, fit, bodyKg, used = new Set(), unit = 'kg') {
   if (!(level > 0)) return null;
   if (fam.kind === 'hold') return holds(fam, level, fit, used);
-  if (fam.id === 'pull' || fam.id === 'dip') return loaded(fam, level, fit, bodyKg);
+  if (fam.id === 'pull' || fam.id === 'dip') return loaded(fam, level, fit, bodyKg, unit);
   return reps(fam, level, fit);
 }
 
-/** The same plan, as the body of POST /v1/routines. */
-export function toRoutine(blocks, templateOf, title, notes) {
+const GROUPS = { pull: ['front-lever', 'back-lever', 'pull'], push: ['planche', 'hspu', 'dip', 'push-up'] };
+
+/** Name of a session made of these lines. */
+export function sessionName(families) {
+  if (families.length === 1) return `${families[0].name}, next session`;
+  for (const [name, ids] of Object.entries(GROUPS)) if (families.every((f) => ids.includes(f.id))) return name === 'pull' ? 'Pull day' : 'Push day';
+  return 'Calisthenics session';
+}
+/** Statics first, while fresh. Then the heavy work. Then the rest. */
+export const inOrder = (parts) => {
+  const rank = (p) => (p.fam.kind === 'hold' ? 0 : p.plan[0].kg ? 1 : 2);
+  return [...parts].sort((a, b) => rank(a) - rank(b));
+};
+
+/** A session, as the body of POST /v1/routines. templateOf(fam, variation) gives Hevy's id. */
+export function toRoutine(parts, templateOf, title, notes) {
   return {
     routine: {
       title, folder_id: null, notes,
-      exercises: blocks.map((b) => ({
-        exercise_template_id: templateOf(b.variation), superset_id: null, rest_seconds: b.rest,
+      exercises: inOrder(parts).flatMap(({ fam, plan }) => plan.map((b) => ({
+        exercise_template_id: templateOf(fam, b.variation), superset_id: null, rest_seconds: b.rest,
         pinned_notes: [],
         sets: Array.from({ length: b.sets }, () => ({
-          type: 'normal', weight_kg: b.kg ?? null, reps: b.reps ?? null, distance_meters: null,
+          type: 'normal', weight_kg: b.kg ? Math.round(b.kg * 100) / 100 : null, reps: b.reps ?? null, distance_meters: null,
           duration_seconds: b.seconds ?? null, custom_metric: null,
         })),
-      })),
+      }))),
     },
   };
 }
@@ -82,7 +100,7 @@ export function toRoutine(blocks, templateOf, title, notes) {
  * What the line says you could do today, across the ladder. A short list worth testing.
  * Holds: seconds per variation. Reps: a few loads from heavy to light.
  */
-export function goodFor(fam, level, fit, bodyKg, used = new Set()) {
+export function goodFor(fam, level, fit, bodyKg, used = new Set(), unit = 'kg') {
   if (fam.kind === 'hold') {
     return fam.variations.filter((v) => !v.optional || used.has(v.id)).map((v) => {
       const s = expectedHold(v.load, level, fit.steep);
@@ -94,9 +112,9 @@ export function goodFor(fam, level, fit, bodyKg, used = new Set()) {
   if ((fam.id === 'pull' || fam.id === 'dip') && bodyKg && level > plain.load + 5 / bodyKg) {
     const top = (level - plain.load) * bodyKg;
     for (const k of [1, 0.75, 0.5, 0.25]) {
-      const kg = Math.floor((top * k) / 2.5) * 2.5;
+      const kg = Math.floor((top * k) / steps(unit).list) * steps(unit).list;
       const reps = expectedReps(plain.load + kg / bodyKg, level, fit.perRep);
-      if (kg >= 2.5 && reps >= 1 && reps <= 20 && !out.some((o) => o.kg === kg)) out.push({ variation: 'weighted', kg, reps });
+      if (kg > 0 && reps >= 1 && reps <= 20 && !out.some((o) => o.kg === kg)) out.push({ variation: 'weighted', kg, reps });
     }
   }
   const list = fam.id === 'pull' || fam.id === 'dip' ? [plain] : fam.variations.filter((v) => !v.added && !v.assist && v.basis !== 'rule' && (used.has(v.id) || v.id === plain.id));

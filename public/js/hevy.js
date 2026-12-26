@@ -66,18 +66,20 @@ export async function loadAthlete(session, progress) {
   return { sample: false, user: info.data || info, templates: wanted, history, weights, library };
 }
 
-export async function saveRoutine({ plan, title, family, missing, templateFor, nameOf, athlete }) {
+const MUSCLE = { planche: 'shoulders', 'l-sit': 'abdominals', 'one-leg': 'quadriceps', 'push-up': 'chest', hspu: 'shoulders', dip: 'chest' };
+
+/** parts: [{ fam, plan }]. missing: [{ fam, v }], exercises the account does not have yet. */
+export async function saveRoutine({ parts, title, missing, templateFor, nameOf, athlete }) {
   // The page may have been open for hours: make sure the connection is still good.
   if (!(await connect())) throw new Error(say[401]);
-  const made = {};
-  for (const v of missing) {
+  for (const { fam, v } of missing) {
+    const variation = fam.variations.find((x) => x.id === v);
     const r = await call('/v1/exercise_templates', { exercise: {
-      title: nameOf(v), exercise_type: family.kind === 'hold' ? 'duration' : 'reps_only', equipment_category: 'none',
-      muscle_group: { planche: 'shoulders', 'l-sit': 'abdominals', 'one-leg': 'quadriceps', 'push-up': 'chest', hspu: 'shoulders', dip: 'chest' }[family.id] || 'lats', other_muscles: [],
+      title: nameOf(fam, v), equipment_category: 'none',
+      exercise_type: fam.kind === 'hold' ? 'duration' : variation.added ? 'bodyweight_reps' : variation.assist ? 'bodyweight_assisted_reps' : 'reps_only',
+      muscle_group: MUSCLE[fam.id] || 'lats', other_muscles: [],
     } });
-    made[v] = typeof r === 'string' || typeof r === 'number' ? String(r) : r.id;
-    athlete.library[`${family.id}/${v}`] = made[v];
+    athlete.library[`${fam.id}/${v}`] = String(r.id ?? r);
   }
-  const body = toRoutine(plan, (v) => made[v] || templateFor(v), title, 'From Moment Arm. Stop each set before your form goes.');
-  return call('/v1/routines', body);
+  return call('/v1/routines', toRoutine(parts, templateFor, title, 'From Moment Arm. Stop each set before your form goes.'));
 }

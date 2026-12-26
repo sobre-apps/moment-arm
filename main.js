@@ -1,7 +1,7 @@
 // Entry point for Deno Deploy. Locally: deno run -NRE main.js
 import { handle, PAGE_HEADERS } from './server/app.js';
 
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', txt: 'text/plain; charset=utf-8' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', txt: 'text/plain; charset=utf-8', webmanifest: 'application/manifest+json' };
 const ROOT = new URL('./public/', import.meta.url);
 
 async function file(req) {

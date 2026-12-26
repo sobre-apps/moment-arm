@@ -4,7 +4,8 @@ import { family, FAMILIES } from '../public/js/catalog.js';
 import { holdStrength, expectedHold, holdShare, repStrength, expectedReps } from '../public/js/strength.js';
 import { sessions, fitLadder, fitReps, weightAt, readLog } from '../public/js/logbook.js';
 import { line, smooth, pace, arrival, lesson } from '../public/js/trend.js';
-import { nextSession, toRoutine } from '../public/js/plan.js';
+import { nextSession, toRoutine, sessionName, goodFor } from '../public/js/plan.js';
+import { kgText } from '../public/js/words.js';
 import { holdAthlete, repAthlete, START, DAY } from './help/athlete.js';
 
 const FL = family('front-lever');
@@ -116,11 +117,35 @@ test('plans stay inside what the athlete can do', () => {
 });
 
 test('a plan becomes a routine Hevy accepts', () => {
-  const blocks = nextSession(PULL, 1.4, { perRep: 30 }, 75);
-  const body = toRoutine(blocks, (v) => 'T-' + v, 'Pull-up, next session', 'n');
+  const plan = nextSession(PULL, 1.4, { perRep: 30 }, 75);
+  const body = toRoutine([{ fam: PULL, plan }], (f, v) => f.id + '-' + v, 'Pull-up, next session', 'n');
   const ex = body.routine.exercises[0];
-  assert.equal(ex.exercise_template_id, 'T-weighted');
+  assert.equal(ex.exercise_template_id, 'pull-weighted');
   assert.ok(ex.sets.every((s) => s.type === 'normal' && Number.isInteger(s.reps) && s.weight_kg > 0 && s.duration_seconds === null));
+});
+
+test('several lines make one session, statics first', () => {
+  const lever = nextSession(FL, 0.95, { steep: 1 }, 75, new Set(['adv', 'straddle'])), pull = nextSession(PULL, 1.4, { perRep: 30 }, 75);
+  const body = toRoutine([{ fam: PULL, plan: pull }, { fam: FL, plan: lever }], (f, v) => f.id + '-' + v, 't', '');
+  assert.deepEqual(body.routine.exercises.map((e) => e.exercise_template_id), ['front-lever-straddle', 'front-lever-adv', 'pull-weighted']);
+  assert.equal(sessionName([PULL, FL]), 'Pull day');
+  assert.equal(sessionName([family('dip'), family('planche')]), 'Push day');
+  assert.equal(sessionName([PULL, family('dip')]), 'Calisthenics session');
+  assert.equal(sessionName([FL]), 'Front lever, next session');
+});
+
+test('people who train in pounds get plates that exist', () => {
+  for (let level = 1.05; level < 2.1; level += 0.05) {
+    const [b] = nextSession(PULL, level, { perRep: 30 }, 80, new Set(), 'lbs');
+    if (b.kg) { const lb = parseFloat(kgText(b.kg, 'lbs')); assert.ok(Math.abs(lb / 2.5 - Math.round(lb / 2.5)) < 1e-9, kgText(b.kg, 'lbs')); }
+    for (const x of goodFor(PULL, level, { perRep: 30 }, 80, new Set(), 'lbs')) if (x.kg) { const lb = parseFloat(kgText(x.kg, 'lbs')); assert.ok(lb % 5 === 0, kgText(x.kg, 'lbs')); }
+  }
+});
+
+test('a French plank is not a planche', () => {
+  const e = (sec) => ({ workout_id: 'w', workout_start_time: new Date(START).toISOString(), set_type: 'normal', duration_seconds: sec });
+  const read = (sec) => readLog({ templates: [{ id: 'x', title: 'Planche', type: 'duration' }], history: { x: [e(sec)] } });
+  assert.equal(read(60).aside.length, 1); assert.equal(read(4).lines.get('planche').length, 1);
 });
 
 test('body weight is read at the date of the set', () => {

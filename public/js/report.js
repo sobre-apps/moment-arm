@@ -78,7 +78,7 @@ export function report(id, log, { now, weights = [], bodyKg = null, unit = 'kg' 
 
   return {
     fam, sets, fit, sessions: ses, last, line, level, kg, used, marks, next, speed, stale, eta, capped, points, panels: sorted, firsts,
-    lesson: lesson(ses, now), plan: nextSession(fam, level, fit, kg, used), today: goodFor(fam, level, fit, kg, used),
+    lesson: lesson(ses, now), plan: nextSession(fam, level, fit, kg, used, unit), today: goodFor(fam, level, fit, kg, used, unit),
     ahead: eta && eta.likely ? { from: { t: last.t, value: level }, target: next.at, ...eta } : null,
   };
 }

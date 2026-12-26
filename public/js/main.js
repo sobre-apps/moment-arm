@@ -6,6 +6,8 @@ import { makeChart } from './chart.js';
 import { leverPanel } from './lever-panel.js';
 import { sample } from './sample.js';
 import { connect, loadAthlete, saveRoutine } from './hevy.js';
+import { sessionName } from './plan.js';
+import { picture } from './picture.js';
 import { levelText, setText, kgText, date, shortDate, plural, percent, inText, exerciseName } from './words.js';
 
 const app = document.getElementById('app');
@@ -107,19 +109,30 @@ function chartBlock(r) {
     h('thead', h('tr', h('th', 'Day'), h('th', 'Best set'), h('th', 'Worth'), h('th', r.fam.kind === 'hold' ? 'Seconds held' : 'Reps'))),
     h('tbody', [...r.sessions].reverse().slice(0, 40).map((s) => h('tr', h('td', date(s.t)), h('td', setText(s.best, r.fam, unit())),
       h('td', r.fam.kind === 'hold' ? percent(s.value) : levelText(r.fam, s.value, r.fit, r.kg, unit()).tag), h('td', String(s.work))))))));
-  return { block: h('div.chart-block', h('div.switch', { role: 'group', 'aria-label': 'How to show the sets' }, options), plot, caption, table), chart };
+  const share = h('button.quiet.share', { type: 'button', onclick: async () => {
+    share.disabled = true;
+    try { share.textContent = await picture(r, headline, state.athlete.sample ? 'Sample log' : state.athlete.user.username); } catch { share.textContent = 'The picture could not be made here'; }
+    setTimeout(() => { share.textContent = 'Save as a picture'; share.disabled = false; }, 2600);
+  } }, 'Save as a picture');
+  return { block: h('div.chart-block', h('div.switch', { role: 'group', 'aria-label': 'How to show the sets' }, options), plot, caption, h('div.under', table, share)), chart };
+}
+
+const dose = (b) => (b.seconds ? `${b.sets} × ${b.seconds} s` : `${b.sets} × ${b.reps}`);
+/** One block of a plan on one line: "4 × 10 s advanced tuck", "4 × 5 at +20 kg". */
+function doseText(r, b) {
+  const v = variation(r.fam.id, b.variation);
+  return dose(b) + (b.kg ? (v.assist ? ` with ${kgText(b.kg, unit())} of help` : ` at +${kgText(b.kg, unit())}`) : r.fam.kind === 'hold' ? ` ${inText(v.name)}` : '');
 }
 
 function planBlock(r) {
   const items = (r.plan || []).map((b) => {
     const v = variation(r.fam.id, b.variation);
-    const dose = b.seconds ? `${b.sets} × ${b.seconds} s` : `${b.sets} × ${b.reps}`;
     const load = b.kg ? (v.assist ? ` with ${kgText(b.kg, unit())} of help` : ` at +${kgText(b.kg, unit())}`) : '';
     const name = v.added || v.assist ? r.fam.name + 's' : r.fam.kind === 'hold' ? exerciseName(r.fam, b.variation) : exerciseName(r.fam, b.variation).replace(/(-up|dip|squat)(?=,|$)/i, '$1s');
     const why = b.taste ? `First, while you are fresh. You should be good for about ${Math.round(b.max)} s.`
       : b.seconds ? `You should be good for about ${Math.round(b.max)} s. Stopping early keeps every set clean.`
         : b.max ? `You should be good for about ${plural(b.max, 'rep')}. Leave two in the tank.` : 'Leave two reps in the tank.';
-    return h('li', h('p.dose', h('strong', dose), ' ', inText(name) + load), h('p.panel-note', why));
+    return h('li', h('p.dose', h('strong', dose(b)), ' ', inText(name) + load), h('p.panel-note', why));
   });
   const button = h('button.button', { type: 'button', onclick: () => openSave(r) }, 'Save as a Hevy routine');
   return h('section.panel', h('h3', 'Next session'), h('ul.plan', items), button);
@@ -232,37 +245,45 @@ function methodBlock(r) {
 
 function openSave(r) {
   const live = !state.athlete.sample;
-  const names = [...new Set(r.plan.map((b) => b.variation))];
-  const missing = live ? names.filter((v) => !templateFor(r.fam.id, v)) : [];
-  const title = `${r.fam.name}, next session`;
-  const status = h('p.status', { role: 'status' });
+  const chosen = new Set([r.fam.id]);
+  const parts = () => state.all.filter((x) => chosen.has(x.fam.id)).map((x) => ({ fam: x.fam, plan: x.plan }));
+  const missing = () => parts().flatMap(({ fam, plan }) => [...new Set(plan.map((b) => b.variation))].filter((v) => !templateFor(fam, v)).map((v) => ({ fam, v })));
+  const text = h('p'), extra = h('p'), status = h('p.status', { role: 'status' });
   const leave = h('button.quiet', { type: 'button', onclick: () => dialog.close() }, live ? 'Cancel' : 'Keep looking around');
-  const go = h('button.button', { type: 'button' }, missing.length ? 'Create the exercise and the routine' : 'Create the routine');
+  const go = h('button.button', { type: 'button' }, 'Create the routine');
+  const say = () => {
+    text.textContent = `One routine called “${sessionName(parts().map((p) => p.fam))}” will be added to your Hevy account. Nothing you already have is changed.`;
+    const m = missing();
+    extra.hidden = !m.length;
+    extra.textContent = m.length ? `Your account has no exercise for this yet, so it will be created too: ${m.map((x) => exerciseName(x.fam, x.v)).join(', ')}.` : '';
+  };
+  const others = state.all.filter((x) => !x.empty && x.fam.id !== r.fam.id);
+  const more = others.length ? h('fieldset.more', h('legend', 'Train something else the same day?'), others.map((x) => h('label',
+    h('input', { type: 'checkbox', onchange: (e) => { if (e.target.checked) chosen.add(x.fam.id); else chosen.delete(x.fam.id); say(); } }),
+    h('span', h('b', x.fam.name), ' ', x.plan.map((p) => doseText(x, p)).join(', '))))) : null;
   const dialog = h('dialog.dialog',
     h('h2', live ? 'Save to Hevy' : 'This is the sample log'),
-    live
-      ? [h('p', `One routine called “${title}” will be added to your Hevy account. Nothing you already have is changed.`),
-        missing.length ? h('p', `Hevy has no exercise for this in your account yet, so it will also be created: ${missing.map((v) => exerciseName(r.fam, v)).join(', ')}.`) : null]
-      : h('p', 'Connect your own Hevy account and this button writes the session there as a routine, ready to start.'),
+    live ? [more, text, extra] : h('p', 'Connect your own Hevy account and this button writes the session there as a routine, ready to start.'),
     status,
     h('div.actions', live ? go : h('a.button', { href: 'login' }, 'Connect Hevy'), leave));
+  if (live) say();
   go.addEventListener('click', async () => {
-    go.disabled = true; status.textContent = 'Saving…';
+    go.disabled = true; more?.setAttribute('disabled', ''); status.textContent = 'Saving…';
     try {
-      await saveRoutine({ plan: r.plan, title, family: r.fam, missing, templateFor: (v) => templateFor(r.fam.id, v), nameOf: (v) => exerciseName(r.fam, v), athlete: state.athlete });
+      await saveRoutine({ parts: parts(), title: sessionName(parts().map((p) => p.fam)), missing: missing(), templateFor, nameOf: exerciseName, athlete: state.athlete });
       status.textContent = 'Saved. Open Hevy: it is at the top of your routines.';
       go.remove(); leave.textContent = 'Close'; leave.focus();
     } catch (err) {
-      status.textContent = err.message; go.disabled = false;
+      status.textContent = err.message; go.disabled = false; more?.removeAttribute('disabled');
     }
   });
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog); dialog.showModal();
 }
 /** The exercise the athlete already logs for this variation, most used first. */
-function templateFor(familyId, v) {
-  const mine = state.log.placed.filter((p) => p.family === familyId && p.variation === v).sort((a, b) => b.sets - a.sets)[0];
-  return mine?.id || state.athlete.library?.[`${familyId}/${v}`] || null;
+function templateFor(fam, v) {
+  const mine = state.log.placed.filter((p) => p.family === fam.id && p.variation === v).sort((a, b) => b.sets - a.sets)[0];
+  return mine?.id || state.athlete.library?.[`${fam.id}/${v}`] || null;
 }
 
 // ------------------------------------------------------------------ page

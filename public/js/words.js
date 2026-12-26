@@ -6,7 +6,7 @@ import { expectedReps } from './strength.js';
 const LB = 0.45359237;
 export const kgText = (kg, unit = 'kg') => {
   const v = unit === 'lbs' ? kg / LB : kg;
-  const r = Math.round(v * 4) / 4;
+  const r = unit === 'lbs' ? Math.round(v * 2) / 2 : Math.round(v * 4) / 4;
   return `${Number.isInteger(r) ? r : r.toFixed(r * 2 === Math.round(r * 2) ? 1 : 2)} ${unit === 'lbs' ? 'lb' : 'kg'}`;
 };
 export const date = (t, year = true) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
@@ -33,7 +33,8 @@ export function levelText(fam, level, fit, bodyKg, unit) {
   const noun = { pull: 'pull-up', dip: 'dip', 'push-up': 'push-up', hspu: 'handstand push-up', 'one-leg': 'pistol' }[fam.id];
   if (level < plain.load) return { big: percent(level / plain.load), rest: `of your first ${noun}`, tag: percent(level / plain.load) };
   if ((fam.id === 'pull' || fam.id === 'dip') && bodyKg) {
-    const kg = Math.round((level - plain.load) * bodyKg * 2) / 2;
+    const jump = unit === 'lbs' ? LB : 0.5;
+    const kg = Math.round(((level - plain.load) * bodyKg) / jump) * jump;
     if (kg >= 2.5) return { big: `+${kgText(kg, unit)}`, rest: `for one ${noun}`, tag: `+${kgText(kg, unit)}` };
   }
   const n = expectedReps(plain.load, level, fit.perRep);

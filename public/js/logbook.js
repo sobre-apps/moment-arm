@@ -44,6 +44,10 @@ export function readLog({ templates, history, weights = [], bodyKg = null, overr
     if (own === 'off') where = { off: 'you took it off' };
     else if (own) { const [f, v] = own.split('/'); where = { family: f, variation: v }; }
     if (!where) continue;
+    // In French a plank is called "planche". Nobody holds the other kind for a minute.
+    if (!own && where.family === 'planche' && where.variation === 'full' && Math.max(...entries.map((e) => e.duration_seconds || 0)) > 35) {
+      where = { off: 'holds this long look like planks' };
+    }
     if (where.off) { aside.push({ id: tpl.id, title: tpl.title, reason: where.off, sets: entries.length }); continue; }
 
     const fam = family(where.family);
