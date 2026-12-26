@@ -45,11 +45,11 @@ There is no database. Tokens sit in the visitor's own browser in a cookie sealed
 Everything is plain JavaScript, with nothing to install.
 
 ```sh
-node --test                    # 32 tests
+node --test                    # 33 tests
 node server/node.js --mock     # the connected page, with a stand-in for Hevy and a made-up athlete
 ```
 
-With a real Hevy app, set `HEVY_CLIENT_ID`, `HEVY_CLIENT_SECRET` and `COOKIE_SECRET` (any long random phrase), and give Hevy the redirect address `https://your-address/oauth/callback`. `main.js` is the entry point for Deno Deploy.
+With a real Hevy app, set `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET`, and give Hevy the redirect address `https://your-address/oauth/callback`. `main.js` is the entry point for Deno Deploy.
 
 ```
 public/js/body.js       the body model

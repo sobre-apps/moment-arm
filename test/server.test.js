@@ -18,9 +18,9 @@ function visitor(env, origin = 'https://moment-arm.test') {
   };
   return { ask, jar };
 }
-async function signedIn(options) {
+async function signedIn(options, extra = {}) {
   const hevy = mockHevy(options); const base = await hevy.listen();
-  const env = { HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'secret', COOKIE_SECRET: 'a long random phrase', HEVY_WEB: base, HEVY_API: base };
+  const env = { HEVY_CLIENT_ID: 'id', HEVY_CLIENT_SECRET: 'secret', HEVY_WEB: base, HEVY_API: base, ...extra };
   const v = visitor(env);
   const out = await v.ask('/login');
   const to = new URL(out.headers.get('location'));
@@ -79,6 +79,16 @@ test('only the listed requests go through', async () => {
     }
     assert.equal((await v.ask('/api/v1/user/info', { method: 'DELETE' })).status, 404);
     assert.equal(await handle(new Request('https://moment-arm.test/index.html'), {}), null, 'files are left to the host');
+  } finally { hevy.server.close(); }
+});
+
+test('a cookie sealed with one client secret is useless with another', async () => {
+  const { hevy, env, v, back } = await signedIn();
+  try {
+    await v.ask(back.pathname + back.search);
+    const other = visitor({ ...env, HEVY_CLIENT_SECRET: 'rotated' }); for (const [k, x] of v.jar) other.jar.set(k, x);
+    assert.equal((await (await other.ask('/api/session')).json()).connected, false);
+    assert.equal((await (await v.ask('/api/session')).json()).connected, true);
   } finally { hevy.server.close(); }
 });
 

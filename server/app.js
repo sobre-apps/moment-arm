@@ -57,8 +57,8 @@ const READ = [/^\/v1\/user\/info$/, /^\/v1\/exercise_templates$/, /^\/v1\/body_m
 const WRITE = [/^\/v1\/routines$/, /^\/v1\/exercise_templates$/];
 
 /**
- * env: HEVY_CLIENT_ID, HEVY_CLIENT_SECRET, COOKIE_SECRET,
- *      and for tests HEVY_WEB and HEVY_API.
+ * env: HEVY_CLIENT_ID, HEVY_CLIENT_SECRET, and if you want a key of its own for the
+ *      cookies, COOKIE_SECRET. For tests, HEVY_WEB and HEVY_API.
  * Returns null when the address is not ours (the host then serves a file).
  */
 export async function handle(req, env) {
@@ -67,16 +67,19 @@ export async function handle(req, env) {
   const secure = url.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
   const origin = `${secure ? 'https:' : url.protocol}//${url.host}`;
   const web = env.HEVY_WEB || WEB, api = env.HEVY_API || API;
-  const ready = env.HEVY_CLIENT_ID && env.HEVY_CLIENT_SECRET && env.COOKIE_SECRET;
+  const ready = env.HEVY_CLIENT_ID && env.HEVY_CLIENT_SECRET;
+  // One secret less to look after: the cookie key comes from the client secret by default.
+  // Changing the client secret then signs everybody out, which is what one would want.
+  const cookieKey = env.COOKIE_SECRET || `moment-arm cookies:${env.HEVY_CLIENT_SECRET}`;
   const jar = cookies(req);
 
   const read = async () => {
     let text = '';
     for (let i = 0; jar['ma_s' + i]; i++) text += jar['ma_s' + i];
-    return text && ready ? unseal(text, env.COOKIE_SECRET) : null;
+    return text && ready ? unseal(text, cookieKey) : null;
   };
   const write = async (session) => {
-    const text = await seal(session, env.COOKIE_SECRET);
+    const text = await seal(session, cookieKey);
     const parts = text.match(new RegExp(`.{1,${PART}}`, 'g'));
     const out = parts.map((p, i) => cookie('ma_s' + i, p, 30 * 86400, secure));
     for (let i = parts.length; jar['ma_s' + i]; i++) out.push(cookie('ma_s' + i, '', 0, secure));
