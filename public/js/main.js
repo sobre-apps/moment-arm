@@ -66,18 +66,30 @@ function chartBlock(r) {
       ? (n > 1 ? 'The same sets, weighed by what each one loads. Darker dots are harder variations.' : 'Every session on this line. Log a harder variation and it carries on from here.')
       : (n > 1 ? `${plural(n, 'exercise')}, ${plural(n, 'graph')}. Each one starts again from the bottom.` : 'One exercise so far, so both views look alike.');
   };
+  const turn = (joined, length) => {
+    state.joined = joined; chart.show(joined, length); say();
+    options.forEach((b, i) => b.setAttribute('aria-pressed', String(joined === (i === 0))));
+  };
   const options = [['One line', true], ['The way Hevy files it', false]].map(([text, joined]) => h('button', {
-    type: 'button', 'aria-pressed': String(state.joined === joined),
-    onclick: (e) => {
-      state.joined = joined; chart.show(joined); say();
-      for (const b of e.target.parentNode.children) b.setAttribute('aria-pressed', String(b === e.target));
-    },
+    type: 'button', 'aria-pressed': String(state.joined === joined), onclick: () => { shown = true; turn(joined); },
   }, text));
+  // The first time a line comes into view, it is put together from Hevy's graphs.
+  if (!shown && r.panels.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    state.joined = false;
+    options.forEach((b, i) => b.setAttribute('aria-pressed', String(i === 1)));
+    const eye = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      eye.disconnect();
+      setTimeout(() => { if (!shown && plot.isConnected) { shown = true; turn(true, 1700); } }, 1300);
+    }, { threshold: 0.65 });
+    eye.observe(plot);
+  }
   const headline = levelText(r.fam, r.level, r.fit, r.kg, unit());
   const chart = makeChart(plot, {
     points: r.points, line: r.line, marks: r.marks, ahead: r.ahead, panels: r.panels,
     summary: `${r.fam.name}: ${headline.big} ${headline.rest}. ${plural(r.sessions.length, 'session')} from ${date(r.sessions[0].t)} to ${date(r.last.t)}.`,
   }, {
+    joined: state.joined,
     onHover(hit) {
       tip.hidden = !hit;
       if (!hit) return;
@@ -89,10 +101,9 @@ function chartBlock(r) {
       tip.classList.toggle('below', hit.y < 70);
     },
   });
-  if (!state.joined) { chart.show(false); }
   say();
   plot.append(tip);
-  const table = h('details.table', h('summary', 'Read it as a table'), h('div.scroll', h('table',
+  const table = h('details.table', h('summary', 'Read it as a table'), h('div.scroll', { tabIndex: 0, role: 'region', 'aria-label': `${r.fam.name}, sets as a table` }, h('table',
     h('thead', h('tr', h('th', 'Day'), h('th', 'Best set'), h('th', 'Worth'), h('th', r.fam.kind === 'hold' ? 'Seconds held' : 'Reps'))),
     h('tbody', [...r.sessions].reverse().slice(0, 40).map((s) => h('tr', h('td', date(s.t)), h('td', setText(s.best, r.fam, unit())),
       h('td', r.fam.kind === 'hold' ? percent(s.value) : levelText(r.fam, s.value, r.fit, r.kg, unit()).tag), h('td', String(s.work))))))));
@@ -257,6 +268,7 @@ function templateFor(familyId, v) {
 // ------------------------------------------------------------------ page
 
 let current = null;
+let shown = false; // has the first line been put together yet?
 
 function detail() {
   const r = state.all.find((x) => x.fam.id === state.picked);
@@ -287,7 +299,7 @@ function render(focus) {
 }
 
 function pick(id) {
-  state.picked = id; state.joined = true;
+  state.picked = id; state.joined = true; shown = true;
   if (!state.athlete.sample) keep.set('picked', id);
   render(false);
   if (innerWidth < 900) app.querySelector('.line').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

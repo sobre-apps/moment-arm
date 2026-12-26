@@ -26,8 +26,8 @@ const monthName = (t) => new Date(t).toLocaleDateString('en-GB', { month: 'short
  *   format: (value) => string
  * }
  */
-export function makeChart(root, model, { onHover } = {}) {
-  let view = 1, frame = 0, geometry = null; // view: 1 = one line, 0 = Hevy's graphs
+export function makeChart(root, model, { onHover, joined = true } = {}) {
+  let view = joined ? 1 : 0, frame = 0, geometry = null; // view: 1 = one line, 0 = Hevy's graphs
 
   function measure() {
     const W = Math.max(300, root.clientWidth);
@@ -74,7 +74,7 @@ export function makeChart(root, model, { onHover } = {}) {
     return [ax + (bx - ax) * k, ay + (by - ay) * k];
   };
 
-  let dots = [], one, many, chart;
+  let dots = [], one, over, many, chart; // over: the line and its labels, drawn above the dots
 
   function build() {
     geometry = measure();
@@ -84,6 +84,7 @@ export function makeChart(root, model, { onHover } = {}) {
 
     // ------------------------------------------------ one line
     one = svg('g', { class: 'one' });
+    over = svg('g', { class: 'over' });
     for (const t of months(g.t0, g.tEnd, g.small ? 6 : 12)) {
       const jan = new Date(t).getUTCMonth() === 0;
       one.append(
@@ -100,7 +101,7 @@ export function makeChart(root, model, { onHover } = {}) {
       if (lastY - y < 15) continue; // labels never sit on each other
       lastY = y;
       const left = m.at > early * 1.02;
-      one.append(svg('text', { x: left ? g.L : g.W - g.R, y: f1(y - 6), class: 'c-label', 'text-anchor': left ? 'start' : 'end' }, m.name));
+      over.append(svg('text', { x: left ? g.L : g.W - g.R, y: f1(y - 6), class: 'c-label', 'text-anchor': left ? 'start' : 'end' }, m.name));
     }
     if (ahead) {
       const x0 = g.x(ahead.from.t), y0 = g.y(ahead.from.value), yt = g.y(ahead.target);
@@ -116,7 +117,8 @@ export function makeChart(root, model, { onHover } = {}) {
         svg('path', { d: `M${f1(x0)} ${f1(y0)} L${f1(mx)} ${f1(my)}`, class: 'c-aheadline' }),
       );
     }
-    one.append(svg('path', { d: 'M' + line.map((p) => `${f1(g.x(p.t))} ${f1(g.y(p.value))}`).join('L'), class: 'c-line' }));
+    const track = 'M' + line.map((p) => `${f1(g.x(p.t))} ${f1(g.y(p.value))}`).join('L');
+    over.prepend(svg('path', { d: track, class: 'c-linehalo' }), svg('path', { d: track, class: 'c-line' }));
 
     // ------------------------------------------------ Hevy's graphs
     many = svg('g', { class: 'many' });
@@ -137,17 +139,18 @@ export function makeChart(root, model, { onHover } = {}) {
 
     const cloud = svg('g');
     dots = points.map((p) => {
-      const c = svg('circle', { r: p.best ? 4 : 2.6, class: 'c-dot' + (p.best ? '' : ' c-minor'), style: `--s:${Math.round(p.shade * 100)}%` });
+      const c = svg('circle', { r: (p.best ? 4 : 2.6) * (g.small ? 0.8 : 1), class: 'c-dot' + (p.best ? '' : ' c-minor'), style: `--s:${Math.round(p.shade * 100)}%` });
       cloud.append(c);
       return c;
     });
-    chart.append(one, many, cloud);
-    root.replaceChildren(chart);
+    chart.append(one, many, cloud, over);
+    root.querySelector('svg.chart')?.remove(); // keep whatever else lives in here, such as the tooltip
+    root.prepend(chart);
     draw(view);
   }
 
   function draw(k) {
-    one.setAttribute('opacity', Math.max(0, k * 1.6 - 0.6));
+    for (const layer of [one, over]) layer.setAttribute('opacity', Math.max(0, k * 1.6 - 0.6));
     many.setAttribute('opacity', Math.max(0, 1 - k * 1.8));
     model.points.forEach((p, i) => {
       const lag = (i / model.points.length) * 0.35;
@@ -157,12 +160,12 @@ export function makeChart(root, model, { onHover } = {}) {
     });
   }
 
-  function show(joined) {
+  function show(together, length = 1000) {
     cancelAnimationFrame(frame);
-    const from = view, to = joined ? 1 : 0;
+    const from = view, to = together ? 1 : 0;
     if (from === to) return;
     if (still()) { view = to; draw(view); return; }
-    const start = performance.now(), length = 1000;
+    const start = performance.now();
     const step = (now) => {
       const t = Math.min(1, (now - start) / length);
       view = from + (to - from) * t;

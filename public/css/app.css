@@ -110,6 +110,7 @@ main { padding-bottom: 3rem; } main:focus { outline: 0; }
 .c-tick { fill: var(--steel-2); font: 500 13px var(--text); }
 .c-mark { stroke: var(--load); stroke-width: 1.5; opacity: .75; } .c-rule { stroke-dasharray: 1 6; stroke-linecap: round; stroke-width: 2.5; }
 .c-label { fill: var(--load); font: 700 14px var(--text); paint-order: stroke; stroke: var(--chalk); stroke-width: 5px; stroke-linejoin: round; }
+.c-linehalo { fill: none; stroke: var(--chalk); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; opacity: .7; }
 .c-line { fill: none; stroke: var(--you); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
 .c-ahead { fill: var(--you); opacity: .15; } .c-aheadline { stroke: var(--you); stroke-width: 3; stroke-dasharray: 1 8; stroke-linecap: round; fill: none; }
 .c-dot { fill: color-mix(in oklab, var(--you) var(--s), var(--chalk)); stroke: var(--you); stroke-width: 1.25; }
