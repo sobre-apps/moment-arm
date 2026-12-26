@@ -4,7 +4,7 @@ import { FAMILIES, family, variation } from './catalog.js';
 import { fit as fitAthlete, sessions as toSessions, strengthOf, weightAt, DAY } from './logbook.js';
 import { line as smoothLine, smooth, pace, arrival, lesson } from './trend.js';
 import { holdShare } from './strength.js';
-import { nextSession, goodFor } from './plan.js';
+import { nextSession, goodFor, withAttempt } from './plan.js';
 import { setText, kgText, shortDate } from './words.js';
 
 /** The rungs drawn across the chart. */
@@ -34,6 +34,8 @@ export function report(id, log, { now, weights = [], bodyKg = null, unit = 'kg' 
   const stale = now - last.t > 28 * DAY;
   const eta = next && !stale ? arrival(level, next.at, speed, now) : null;
   const capped = ses.slice(-4).filter((s) => s.capped).length >= 3;
+  const session = nextSession(fam, level, fit, kg, used, unit);
+  const plan = eta?.soon ? withAttempt(session, fam, next, kg, unit) : session;
 
   // One dot per workout and exercise.
   const panels = [];
@@ -78,7 +80,7 @@ export function report(id, log, { now, weights = [], bodyKg = null, unit = 'kg' 
 
   return {
     fam, sets, fit, sessions: ses, last, line, level, kg, used, marks, next, speed, stale, eta, capped, points, panels: sorted, firsts,
-    lesson: lesson(ses, now), plan: nextSession(fam, level, fit, kg, used, unit), today: goodFor(fam, level, fit, kg, used, unit),
+    lesson: lesson(ses, now), plan, today: goodFor(fam, level, fit, kg, used, unit),
     ahead: eta && eta.likely ? { from: { t: last.t, value: level }, target: next.at, ...eta } : null,
   };
 }

@@ -1,6 +1,6 @@
 // The next session, from where the line stands.
 
-import { expectedHold, expectedReps } from './strength.js';
+import { expectedHold, expectedReps, REP_CAP } from './strength.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const nearest = (x, step) => Math.round(x / step) * step;
@@ -17,7 +17,9 @@ function holds(fam, level, fit, used) {
   const hardest = Math.max(0, ...fam.variations.filter((v) => used.has(v.id)).map((v) => v.load));
   const ladder = fam.variations
     .filter((v) => used.has(v.id) || (!v.optional && (v.load > hardest || !used.size)))
-    .map((v) => ({ v, max: expectedHold(v.load, level, fit.steep) }));
+    .map((v) => ({ v, max: expectedHold(v.load, level, fit.steep) }))
+    // One new position at a time, whatever the numbers allow.
+    .filter((x, i, list) => !hardest || x.v.load <= hardest * 1.01 || x === list.find((y) => y.v.load > hardest * 1.01));
   let work = ladder[0];
   for (const x of ladder) if (x.max >= 8) work = x;
   const up = ladder.filter((x) => x.v.load > work.v.load * 1.03 && x.max >= 2 && x.max < 8).at(-1);
@@ -29,10 +31,22 @@ function holds(fam, level, fit, used) {
   return blocks;
 }
 
-/** Pull-ups, dips: sets of 5 or 6 with two reps left, at whatever load that takes. */
-function loaded(fam, level, fit, bodyKg, unit) {
+/** The exercise each rep line is named after. */
+export const MAIN = { pull: 'pull', dip: 'dip', 'push-up': 'push', hspu: 'hspu', 'one-leg': 'pistol' };
+
+/** One to five clean reps of something new, before the work, when the line says there is at least one in there. */
+function taste(fam, level, fit, used) {
+  const main = fam.variations.find((v) => v.id === MAIN[fam.id]);
+  const hardest = Math.max(0, ...fam.variations.filter((v) => used.has(v.id) && !v.assist).map((v) => v.load));
+  const max = expectedReps(main.load, level, fit.perRep);
+  if (!used.size || used.has(main.id) || used.has('weighted') || main.load <= hardest * 1.01 || max < 1) return [];
+  return [{ variation: main.id, sets: 3, reps: clamp(Math.round(max * 0.6), 1, 5), max, rest: 150, taste: true }];
+}
+
+/** With plates or help: sets of 5 with two reps left, at whatever load that takes. */
+function loaded(fam, level, fit, bodyKg, unit, used) {
   const step = steps(unit);
-  const plain = fam.variations.find((v) => v.id === (fam.id === 'pull' ? 'pull' : fam.id));
+  const plain = fam.variations.find((v) => v.id === MAIN[fam.id]);
   const M = plain.load;
   const want = level / (1 + 7 / fit.perRep); // a load good for seven reps
   if (bodyKg && want > M + 2.5 / bodyKg) {
@@ -44,25 +58,45 @@ function loaded(fam, level, fit, bodyKg, unit) {
     return [{ variation: plain.id, sets: 4, reps: clamp(max - 2, 2, 8), max, rest: 150 }];
   }
   const kg = bodyKg ? Math.max(step.help, nearest((M - want) * bodyKg, step.help)) : null;
-  return [{ variation: 'assisted', sets: 4, reps: 5, kg, max: kg ? expectedReps(M - kg / bodyKg, level, fit.perRep) : null, rest: 150 }];
+  return [...taste(fam, level, fit, used), { variation: 'assisted', sets: 4, reps: 5, kg, max: kg ? expectedReps(M - kg / bodyKg, level, fit.perRep) : null, rest: 150 }];
 }
 
-/** Everything else: the hardest variation you can do for six, two short of failure. */
-function reps(fam, level, fit) {
-  const plain = fam.variations.filter((v) => !v.added && !v.assist && v.basis !== 'rule');
-  let work = { v: plain[0], max: expectedReps(plain[0].load, level, fit.perRep) };
-  for (const v of plain) {
-    const max = expectedReps(v.load, level, fit.perRep);
-    if (max >= 6 && v.load >= work.v.load && !(v.load === work.v.load && work.max >= 6)) work = { v, max };
-  }
-  return [{ variation: work.v.id, sets: 4, reps: clamp(work.max - 2, 3, 12), max: work.max, rest: 120 }];
+/**
+ * Everything else: the hardest variation you already train and can do for six, two short
+ * of failure. From twenty reps on, the next one up takes its place.
+ */
+function reps(fam, level, fit, bodyKg, unit, used) {
+  const ladder = fam.variations.filter((v) => !v.added && !v.assist).map((v) => ({ v, max: expectedReps(v.load, level, fit.perRep) })).sort((a, b) => a.v.load - b.v.load);
+  const known = ladder.filter((x) => used.has(x.v.id));
+  const from = known.length ? known : ladder.filter((x) => x.v.basis !== 'rule');
+  let work = from.filter((x) => x.max >= 6).at(-1) || from[0];
+  if (work.max > 12 && used.has('weighted') && bodyKg) return loaded(fam, level, fit, bodyKg, unit, used);
+  const up = ladder.find((x) => x.v.load > work.v.load * 1.01 && x.v.basis !== 'rule' && x.max >= 6);
+  if (work.max >= REP_CAP && up) work = up;
+  return [...taste(fam, level, fit, used).filter((b) => b.variation !== work.v.id), { variation: work.v.id, sets: 4, reps: clamp(work.max - 2, 3, 12), max: work.max, rest: 120 }];
 }
 
 export function nextSession(fam, level, fit, bodyKg, used = new Set(), unit = 'kg') {
   if (!(level > 0)) return null;
   if (fam.kind === 'hold') return holds(fam, level, fit, used);
-  if (fam.id === 'pull' || fam.id === 'dip') return loaded(fam, level, fit, bodyKg, unit);
-  return reps(fam, level, fit);
+  if (fam.id === 'pull' || fam.id === 'dip') return loaded(fam, level, fit, bodyKg, unit, used);
+  return reps(fam, level, fit, bodyKg, unit, used);
+}
+
+/** The next mark itself, as a set to try. For the day the line says it is a matter of days. */
+function attempt(fam, mark, bodyKg, unit) {
+  const first = { sets: 3, rest: 180, taste: true, test: true };
+  if (fam.kind === 'hold') return { ...first, variation: mark.variation || 'full', ...(mark.variation ? { seconds: 2 } : { sets: 1, seconds: Number(mark.name.match(/\d+/)[0]) }) };
+  const count = mark.name.match(/^(\d+) /), plates = mark.name.match(/^\+(\d+)%/);
+  if (/^First/.test(mark.name)) return { ...first, variation: MAIN[fam.id], reps: 1 };
+  if (count) return { ...first, variation: MAIN[fam.id], sets: 1, reps: Number(count[1]) };
+  if (plates && bodyKg) return { ...first, variation: 'weighted', sets: 1, reps: 1, kg: nearest((plates[1] / 100) * bodyKg, steps(unit).plate) };
+  return null;
+}
+/** The session, opened by an attempt at the next mark. */
+export function withAttempt(plan, fam, mark, bodyKg, unit = 'kg') {
+  const a = plan && attempt(fam, mark, bodyKg, unit);
+  return a ? [a, ...plan.filter((b) => !b.taste)] : plan;
 }
 
 const GROUPS = { pull: ['front-lever', 'back-lever', 'pull'], push: ['planche', 'hspu', 'dip', 'push-up'] };
@@ -108,7 +142,7 @@ export function goodFor(fam, level, fit, bodyKg, used = new Set(), unit = 'kg') 
     });
   }
   const out = [];
-  const plain = fam.variations.find((v) => v.id === { pull: 'pull', dip: 'dip', 'push-up': 'push', hspu: 'hspu', 'one-leg': 'pistol' }[fam.id]);
+  const plain = fam.variations.find((v) => v.id === MAIN[fam.id]);
   if ((fam.id === 'pull' || fam.id === 'dip') && bodyKg && level > plain.load + 5 / bodyKg) {
     const top = (level - plain.load) * bodyKg;
     for (const k of [1, 0.75, 0.5, 0.25]) {

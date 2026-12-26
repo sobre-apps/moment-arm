@@ -73,7 +73,7 @@ export function pace(points, now, weeks = 10) {
 /**
  * When the line should cross a mark: from the 10th to the 90th of every 100 versions.
  * Null when there is not enough to go on; { flat: true } when the last weeks do not
- * clearly go up.
+ * clearly go up; { soon: true } with the dates when it is a matter of days.
  */
 export function arrival(level, target, speed, now) {
   if (level >= target) return { reached: true };
@@ -84,7 +84,9 @@ export function arrival(level, target, speed, now) {
     .sort((a, b) => a - b);
   const early = Math.max(now + 3 * DAY, at(dates, 0.1)), likely = at(dates, 0.5), late = at(dates, 0.9);
   if (likely - now > 400 * DAY) return { far: true };
-  return { early, likely: Math.max(likely, early), late: Math.min(late, now + 900 * DAY) };
+  // Most versions are already there, or a few days short of it.
+  if (late < now + 10 * DAY) return { early, likely: early + 2 * DAY, late: Math.max(late, early + 5 * DAY), soon: true };
+  return { early, likely: Math.max(likely, early), late: Math.min(Math.max(late, early + 2 * DAY), now + 900 * DAY) };
 }
 
 /** Training dose and gain in every six-week stretch of the log. */

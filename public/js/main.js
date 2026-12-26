@@ -7,8 +7,13 @@ import { leverPanel } from './lever-panel.js';
 import { sample } from './sample.js';
 import { connect, loadAthlete, saveRoutine } from './hevy.js';
 import { sessionName } from './plan.js';
-import { picture } from './picture.js';
-import { levelText, setText, kgText, date, shortDate, plural, percent, inText, exerciseName } from './words.js';
+import { week } from './week.js';
+import { evidence } from './evidence.js';
+import { check } from './check.js';
+import { spark, period, yearInLines } from './overview.js';
+import { picture, yearPicture } from './picture.js';
+import { missPlot } from './miss-plot.js';
+import { levelText, setText, kgText, date, plural, percent, inText, exerciseName } from './words.js';
 
 const app = document.getElementById('app');
 const who = document.getElementById('who');
@@ -16,30 +21,57 @@ const hero = document.getElementById('hero');
 
 const state = {
   athlete: null, all: [], picked: null, joined: true,
-  overrides: {}, height: keep.get('height', 1.75), bodyKg: keep.get('body', null),
+  weights: [], overrides: {}, height: keep.get('height', 1.75), bodyKg: keep.get('body', null),
 };
 
 // ------------------------------------------------------------------ pieces
 
 const unit = () => state.athlete.user.weight_unit === 'lbs' ? 'lbs' : 'kg';
 
+/** A quiet button that makes a picture, says what became of it, then gets its name back. */
+function pictureButton(label, make) {
+  const b = h('button.quiet.share', { type: 'button', onclick: async () => {
+    b.disabled = true;
+    try { b.textContent = await make(label); } catch { b.textContent = 'The picture could not be made here'; }
+    setTimeout(() => { b.textContent = label; b.disabled = false; }, 2600);
+  } }, label);
+  return b;
+}
+const owner = () => (state.athlete.sample ? 'Sample log' : state.athlete.user.username);
+
 function rack() {
-  const rows = state.all.map((r) => {
-    if (r.empty) return null;
-    const text = levelText(r.fam, r.level, r.fit, r.kg, unit());
-    const goal = r.fam.kind === 'hold' ? 1 : r.fam.marks.at(-1).at;
-    const now = r.fam.id === state.picked;
-    return h('li', h('button.rail', { type: 'button', 'aria-current': now ? 'true' : null, onclick: () => pick(r.fam.id) },
-      h('span.rail-name', r.fam.name), h('span.rail-tag', text.tag),
-      h('span.rail-track', { 'aria-hidden': 'true' }, h('span.rail-fill', { style: `width:${Math.min(100, Math.max(3, (r.level / goal) * 100))}%` }))));
-  }).filter(Boolean);
+  const live = state.all.filter((r) => !r.empty);
+  const dates = period(live, Date.now());
+  const rows = live.map((r) => h('li', h('button.rail', { type: 'button', 'aria-current': r.fam.id === state.picked ? 'true' : null, onclick: () => pick(r.fam.id) },
+    h('span.rail-name', r.fam.name), h('span.rail-tag', levelText(r.fam, r.level, r.fit, r.kg, unit()).tag), spark(r, dates))));
+  const y = yearInLines(live, { now: Date.now(), weights: state.weights, bodyKg: state.bodyKg, unit: unit() });
   const none = state.all.filter((r) => r.empty).map((r) => r.fam);
   const legs = none.some((f) => f.id === 'one-leg');
   const others = none.filter((f) => f.id !== 'one-leg').map((f) => f.name.toLowerCase());
   return h('nav.rack', { 'aria-label': 'Your lines' },
     h('ul', rows),
+    y ? h('p.rack-year', pictureButton(`Save your ${y.year} as a picture`, (label) => yearPicture(y, owner(), label))) : null,
     legs ? h('p.panel-note', 'Legs: no sets found. We are not saying anything.') : null,
     others.length ? h('p.panel-note', `Not in the log yet: ${others.join(', ')}.`) : null);
+}
+
+/** One thing to do, before any graph. */
+function weekBlock() {
+  const w = week(state.all, Date.now(), unit());
+  const go = (r) => () => {
+    pick(r.fam.id); // on a phone this already goes to the line
+    if (innerWidth >= 900) app.querySelector('.layout').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  return h('section.week', { 'aria-labelledby': 'week-title' },
+    h('div.week-main',
+      h('h2', { id: 'week-title' }, w.title),
+      h('p.week-why', w.why),
+      w.r ? h('p.actions',
+        h('button.button', { type: 'button', onclick: () => openSave(w.r) }, 'Save its next session to Hevy'),
+        h('button.quiet', { type: 'button', onclick: go(w.r) }, 'See the line')) : null,
+      h('p.panel-note', 'One thing a week, picked by the same rules for everyone: first what you can do and never tried, then a line that slowed down while you trained it less, then the closest mark.')),
+    h('div.week-side', evidence(w, Date.now()),
+      w.also.length ? h('ul', w.also.map((a) => h('li', h('button.also', { type: 'button', onclick: go(a.r) }, a.text)))) : null));
 }
 
 function nextText(r) {
@@ -54,6 +86,7 @@ function nextText(r) {
   if (!r.eta) return [name, 'Not enough recent sessions to see a pace yet. Five sessions over three weeks is the minimum.'];
   if (r.eta.flat) return [name, 'The last ten weeks do not clearly go up, so there is no honest date to give.'];
   if (r.eta.far) return [name, 'More than a year away at the pace of the last ten weeks.'];
+  if (r.eta.soon) return [name, 'Any day now, at the pace of the last ten weeks. Test it fresh.'];
   if (r.eta.late - r.eta.early > 365 * 86400000) return [name, `Not before ${date(r.eta.early)} at the pace of the last ten weeks, which is too uneven to give an end date.`];
   return [name, `Between ${date(r.eta.early)} and ${date(r.eta.late)}, at the pace of the last ten weeks.`];
 }
@@ -109,11 +142,7 @@ function chartBlock(r) {
     h('thead', h('tr', h('th', 'Day'), h('th', 'Best set'), h('th', 'Worth'), h('th', r.fam.kind === 'hold' ? 'Seconds held' : 'Reps'))),
     h('tbody', [...r.sessions].reverse().slice(0, 40).map((s) => h('tr', h('td', date(s.t)), h('td', setText(s.best, r.fam, unit())),
       h('td', r.fam.kind === 'hold' ? percent(s.value) : levelText(r.fam, s.value, r.fit, r.kg, unit()).tag), h('td', String(s.work))))))));
-  const share = h('button.quiet.share', { type: 'button', onclick: async () => {
-    share.disabled = true;
-    try { share.textContent = await picture(r, headline, state.athlete.sample ? 'Sample log' : state.athlete.user.username); } catch { share.textContent = 'The picture could not be made here'; }
-    setTimeout(() => { share.textContent = 'Save as a picture'; share.disabled = false; }, 2600);
-  } }, 'Save as a picture');
+  const share = pictureButton('Save as a picture', (label) => picture(r, headline, owner(), label));
   return { block: h('div.chart-block', h('div.switch', { role: 'group', 'aria-label': 'How to show the sets' }, options), plot, caption, h('div.under', table, share)), chart };
 }
 
@@ -121,7 +150,8 @@ const dose = (b) => (b.seconds ? `${b.sets} × ${b.seconds} s` : `${b.sets} × $
 /** One block of a plan on one line: "4 × 10 s advanced tuck", "4 × 5 at +20 kg". */
 function doseText(r, b) {
   const v = variation(r.fam.id, b.variation);
-  return dose(b) + (b.kg ? (v.assist ? ` with ${kgText(b.kg, unit())} of help` : ` at +${kgText(b.kg, unit())}`) : r.fam.kind === 'hold' ? ` ${inText(v.name)}` : '');
+  if (b.kg) return dose(b) + (v.assist ? ` with ${kgText(b.kg, unit())} of help` : ` at +${kgText(b.kg, unit())}`);
+  return `${dose(b)} ${inText(r.fam.kind === 'hold' ? v.name : exerciseName(r.fam, b.variation))}`;
 }
 
 function planBlock(r) {
@@ -129,7 +159,7 @@ function planBlock(r) {
     const v = variation(r.fam.id, b.variation);
     const load = b.kg ? (v.assist ? ` with ${kgText(b.kg, unit())} of help` : ` at +${kgText(b.kg, unit())}`) : '';
     const name = v.added || v.assist ? r.fam.name + 's' : r.fam.kind === 'hold' ? exerciseName(r.fam, b.variation) : exerciseName(r.fam, b.variation).replace(/(-up|dip|squat)(?=,|$)/i, '$1s');
-    const why = b.taste ? `First, while you are fresh. You should be good for about ${Math.round(b.max)} s.`
+    const why = b.test ? 'First, while you are fresh. This is the next mark.' : b.taste ? `First, while you are fresh. You should be good for about ${b.seconds ? `${Math.round(b.max)} s` : plural(b.max, 'rep')}.`
       : b.seconds ? `You should be good for about ${Math.round(b.max)} s. Stopping early keeps every set clean.`
         : b.max ? `You should be good for about ${plural(b.max, 'rep')}. Leave two in the tank.` : 'Leave two reps in the tank.';
     return h('li', h('p.dose', h('strong', dose(b)), ' ', inText(name) + load), h('p.panel-note', why));
@@ -151,7 +181,7 @@ function lessonBlock(r) {
   const lead = l.sessions >= 1.3 && l.work >= 1.3 ? 'You trained it more often, and for longer.' : l.sessions >= 1.3 ? 'You trained it more often.' : 'You did more work each week.';
   const bar = (v, max, cls) => h('span.bar', { 'aria-hidden': 'true' }, h('span.' + cls, { style: `width:${(v / max) * 100}%` }));
   return h('section.panel', h('h3', 'What worked before'),
-    h('p', `Your best six weeks on this line were ${shortDate(l.best.start)} to ${date(l.best.end)}: up ${gain}. ${lead}`),
+    h('p', `Your best six weeks on this line were ${date(l.best.start, new Date(l.best.start).getUTCFullYear() !== new Date(l.best.end).getUTCFullYear())} to ${date(l.best.end)}: up ${gain}. ${lead}`),
     h('table.compare', h('thead', h('tr', h('td'), h('th', 'Best six weeks'), h('th', 'Last six weeks'))),
       h('tbody', rows.map(([name, a, b]) => { const m = Math.max(a, b) || 1; return h('tr', h('th', { scope: 'row' }, name), h('td', n(a), bar(a, m, 'then')), h('td', n(b), bar(b, m, 'now'))); }))),
     h('p.panel-note', 'A log shows what went together, not what caused it. It is still the first thing to try again.'));
@@ -164,7 +194,8 @@ function todayBlock(r) {
     const name = x.kg ? `+${kgText(x.kg, unit())}` : r.fam.kind === 'hold' ? v.name : exerciseName(r.fam, x.variation);
     const none = x.seconds !== undefined ? x.seconds < 2 : x.reps < 1;
     const value = none ? 'not yet' : x.seconds !== undefined ? `${x.seconds} s${x.more ? ' or more' : ''}` : `${plural(x.reps, 'rep')}${x.more ? ' or more' : ''}`;
-    return h('div' + (none ? '.none' : ''), h('dt', name), h('dd', value));
+    const never = !none && !r.used.has(x.variation);
+    return h('div' + (none ? '.none' : ''), h('dt', name, never ? h('small', ' never logged') : null), h('dd', value));
   });
   return h('section.panel', h('h3', 'Good for today'), h('dl.firsts', rows),
     h('p.panel-note', 'One all-out set, rested, with clean form. If a test disagrees, log it: the line moves.'));
@@ -189,12 +220,36 @@ function movingBlock(r) {
     h('p', h('b', `${kgText(Math.round(you - help + plates), unit())}`), ` in your last best set: ${kgText(Math.round(you), unit())} of you (${share}%, ${why})`, plates ? `, and ${kgText(s.kg, unit())} of plates.` : help ? `, minus ${kgText(help, unit())} of help.` : '.'));
 }
 
-function factsBlock(r) {
-  const rows = [];
-  if (r.fam.kind === 'hold' && r.firsts.length > 1) {
-    rows.push(h('section.panel', h('h3', 'First time'), h('dl.firsts', r.firsts.map((f) => h('div', h('dt', f.variation.name), h('dd', date(f.t)))))));
-  }
-  return rows;
+/** The line, tested on what this athlete has already done. */
+function checkBlock(r) {
+  const c = r.check;
+  if (!c) return null;
+  const hold = r.fam.kind === 'hold';
+  const u = (n) => (hold ? `${n} s` : plural(n, 'rep'));
+  const lead = c.half === c.most ? `Eight guesses out of ten were ${c.most ? `within ${u(c.most)}` : 'exact'}.`
+    : `Half of the guesses were ${c.half ? `within ${u(c.half)}` : 'exact'}, eight out of ten within ${u(c.most)}.`;
+  const wide = c.most > (hold ? 7 : 4) ? ' That is a lot: trust the direction of this line, not its numbers.' : '';
+  const than = !c.repeat ? null : c.repeat.line < c.repeat.same * 0.9
+    ? `Guessing “same as last time” would have been further off: by ${u(Math.round(c.repeat.same * 10) / 10)} on average, against ${u(Math.round(c.repeat.line * 10) / 10)}.`
+    : 'For a set you repeat, “same as last time” guesses about as well. What the line adds is the rest: positions you have not logged yet.';
+  return h('section.panel', h('h3', 'Checked on your own past'),
+    h('p', `Your last ${c.tries.length} sessions were hidden one by one, and each best set was guessed from the days before it. ${lead}${wide}`),
+    missPlot(c.tries.map((x) => x.miss), hold),
+    than ? h('p.panel-note', than) : null);
+}
+
+/** Each variation's first day, and how ready the line said the athlete was the day before. */
+function firstsBlock(r) {
+  const seen = new Map((r.check?.firsts || []).map((f) => [f.variation, f]));
+  const list = r.fam.kind === 'hold' ? r.firsts.map((f) => ({ v: f.variation, t: f.t, share: seen.get(f.variation.id)?.share }))
+    : [...seen.values()].map((f) => ({ v: variation(r.fam.id, f.variation), t: f.t, share: f.share }));
+  if (!list.length || (list.length < 2 && !list[0].share)) return null;
+  const known = list.filter((x) => x.share);
+  const mean = known.reduce((s, x) => s + x.share, 0) / (known.length || 1);
+  const habit = known.length < 2 ? '' : mean > 1.08 ? ' You tend to move up late, with strength to spare.' : mean < 0.9 ? ' You tend to move up early.' : ' You move up about when the line says you can.';
+  return h('section.panel', h('h3', 'First times'),
+    h('dl.firsts', list.map((x) => h('div', h('dt', r.fam.kind === 'hold' ? x.v.name : exerciseName(r.fam, x.v.id), h('small', ` ${date(x.t)}`)), h('dd', x.share ? `${percent(x.share)} ready` : 'start of the log')))),
+    known.length ? h('p.panel-note', `How ready the line said you were the day before, when it had never seen that variation. 100% is what it takes.${habit}`) : null);
 }
 
 function readingBlock() {
@@ -263,6 +318,7 @@ function openSave(r) {
     h('span', h('b', x.fam.name), ' ', x.plan.map((p) => doseText(x, p)).join(', '))))) : null;
   const dialog = h('dialog.dialog',
     h('h2', live ? 'Save to Hevy' : 'This is the sample log'),
+    h('p.dialog-plan', h('b', r.fam.name), ' ', r.plan.map((p) => doseText(r, p)).join(', ')),
     live ? [more, text, extra] : h('p', 'Connect your own Hevy account and this button writes the session there as a routine, ready to start.'),
     status,
     h('div.actions', live ? go : h('a.button', { href: 'login' }, 'Connect Hevy'), leave));
@@ -293,6 +349,7 @@ let shown = false; // has the first line been put together yet?
 
 function detail() {
   const r = state.all.find((x) => x.fam.id === state.picked);
+  r.check ??= check(r.sessions, r.sets, r.fam);
   const head = levelText(r.fam, r.level, r.fit, r.kg, unit());
   const [mark, when] = nextText(r);
   const { block, chart } = chartBlock(r);
@@ -308,14 +365,14 @@ function detail() {
       h('h2', { id: 'line-title' }, h('span.line-name', r.fam.name), h('span.line-big', head.big), h('span.line-rest', head.rest)),
       h('div.line-side', h('p', h('b', 'Last session'), `${setText(r.last.best, r.fam, unit())}, ${date(r.last.t, false)}`), h('p', h('b', 'Next: ' + inText(mark)), when))),
     block,
-    h('div.panels', h('div.col', planBlock(r), lever, r.fam.kind === 'reps' ? movingBlock(r) : null), h('div.col', todayBlock(r), lessonBlock(r), factsBlock(r))),
+    h('div.panels', h('div.col', planBlock(r), lever, r.fam.kind === 'reps' ? movingBlock(r) : null, firstsBlock(r)), h('div.col', todayBlock(r), checkBlock(r), lessonBlock(r))),
     readingBlock(), methodBlock(r));
 }
 
 function render(focus) {
   app.replaceChildren(...[
     state.athlete.sample ? h('p.banner', h('b', 'Sample log.'), ' A made-up athlete, 58 weeks of training. Your own log gets exactly the same treatment.') : null,
-    h('div.layout', rack(), detail())].filter(Boolean));
+    weekBlock(), h('div.layout', rack(), detail())].filter(Boolean));
   if (focus) document.getElementById('line-title')?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -331,6 +388,7 @@ function refresh() {
   const a = state.athlete;
   const weights = a.weights.map((w) => ({ t: Date.parse(w.date + 'T12:00:00Z'), kg: w.weight_kg })).filter((w) => w.kg > 0);
   state.log = readLog({ templates: a.templates, history: a.history, weights, bodyKg: state.bodyKg, overrides: state.overrides });
+  state.weights = weights;
   state.all = reports(state.log, { now: Date.now(), weights, bodyKg: state.bodyKg, unit: unit() });
   const usable = state.all.filter((r) => !r.empty);
   if (!usable.some((r) => r.fam.id === state.picked)) {

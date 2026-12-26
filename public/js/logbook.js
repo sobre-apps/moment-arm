@@ -153,8 +153,10 @@ function fresh(all, tolerance) {
 /** Every pair (easier and fresh, harder) trained within a week of each other. */
 function switches(harder, easier, ratio) {
   const pairs = [];
-  for (const b of harder) for (const a of easier) {
-    if (Math.abs(a.t - b.t) <= NEAR && b.load > a.load * ratio) pairs.push([a, b]);
+  let from = 0; // both lists run from the oldest to the newest
+  for (const b of harder) {
+    while (from < easier.length && easier[from].t < b.t - NEAR) from++;
+    for (let i = from; i < easier.length && easier[i].t <= b.t + NEAR; i++) if (b.load > easier[i].load * ratio) pairs.push([easier[i], b]);
   }
   return pairs;
 }
@@ -174,8 +176,10 @@ export function fitLadder(sets) {
     if (Number.isFinite(k)) seen.push({ x: Math.min(3, Math.max(0, k)), w: gap * w });
   };
   // Same workout: same form of the day, but the easier hold came second and lost some seconds.
-  for (const b of all) for (const a of all) {
-    if (a.workout === b.workout && b.load > a.load * 1.04 && a.seconds >= 5) compare(a, b, TIRED, 1);
+  const together = new Map();
+  for (const s of all) { if (!together.has(s.workout)) together.set(s.workout, []); together.get(s.workout).push(s); }
+  for (const list of together.values()) for (const b of list) for (const a of list) {
+    if (b.load > a.load * 1.04 && a.seconds >= 5) compare(a, b, TIRED, 1);
   }
   // Different days: only solid holds, or good days would be compared with ordinary ones.
   for (const [a, b] of switches(all.filter((s) => s.seconds >= 5), fresh(all, 1.03).filter((s) => s.seconds >= 5), 1.04)) {
