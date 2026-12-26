@@ -7,8 +7,12 @@ import { toRoutine } from './plan.js';
 
 const say = { 401: 'The connection to Hevy has expired. Connect again.', 403: null, 429: 'Hevy is asking us to slow down. Wait five minutes and try again.' };
 
-async function call(path, body) {
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function call(path, body, tries = 0) {
   const res = await fetch('api' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  // Reading can wait its turn. Writing is never sent twice.
+  if (res.status === 429 && !body && tries < 3) { await wait([4000, 12000, 30000][tries]); return call(path, body, tries + 1); }
   if (res.ok) return res.status === 204 ? null : res.json();
   const detail = await res.json().catch(() => ({}));
   throw Object.assign(new Error(say[res.status] || detail.message || detail.error || `Hevy answered with an error (${res.status}). Try again in a moment.`), { status: res.status });
@@ -54,7 +58,8 @@ export async function loadAthlete(session, progress) {
   const history = {};
   let done = 0;
   await pool(wanted, 5, async (t) => {
-    const r = await call(`/v1/exercise_history/${encodeURIComponent(t.id)}`);
+    // An exercise never logged may come back as "not found" rather than as an empty list.
+    const r = await call(`/v1/exercise_history/${encodeURIComponent(t.id)}`).catch((e) => { if (e.status === 404) return {}; throw e; });
     history[t.id] = r.exercise_history || [];
     progress?.(`Reading your bodyweight sets from Hevy: ${++done} of ${wanted.length} exercises`);
   });
