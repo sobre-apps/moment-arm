@@ -49,7 +49,7 @@ node --test                    # 33 tests
 node server/node.js --mock     # the connected page, with a stand-in for Hevy and a made-up athlete
 ```
 
-With a real Hevy app, set `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET`, and give Hevy the redirect address `https://your-address/oauth/callback`. `main.js` is the entry point for Deno Deploy.
+With a real Hevy app, set `HEVY_CLIENT_ID` and `HEVY_CLIENT_SECRET`, and give Hevy the redirect address `https://your-address/oauth/callback`. `netlify.toml` holds everything Netlify needs to host it; `main.js` runs the same thing on Deno.
 
 ```
 public/js/body.js       the body model
@@ -63,7 +63,7 @@ server/app.js           sign-in and the short list of requests
 
 ## Who made it
 
-Sobre Apps is one student who is into street workout, working with Claude (Anthropic) as coding agent. Claude wrote the code, the tests and the texts.
+Sobre Apps is one person who trains street workout, working with Claude (Anthropic) as coding agent. Claude wrote the code, the tests and the texts.
 
 Moment Arm is an independent companion. It is not made, operated or endorsed by Hevy.
 

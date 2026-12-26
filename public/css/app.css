@@ -48,6 +48,7 @@ button, input, select { font: inherit; color: inherit; }
 .hero h1 { font: 800 clamp(3rem, 14vw, 5.9rem)/.88 var(--display); letter-spacing: -.012em; text-wrap: balance; }
 .hero-words { display: grid; gap: 1.1rem; align-content: center; }
 .hero-words p { max-width: 33rem; font-size: 1.125rem; }
+.hero-words .terms { font-size: .97rem; color: var(--steel-2); }
 @media (min-width: 900px) { .hero { grid-template-columns: 6fr 7fr; gap: 3rem; padding: 2rem 0 4rem; } }
 
 /* ---------- the body you can move */
