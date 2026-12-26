@@ -62,7 +62,7 @@ test('an athlete who gains fewer reps per kilo is recognised too', () => {
 });
 
 test('the date window catches the real date about as often as it says', () => {
-  let caught = 0, asked = 0, early = 0;
+  let caught = 0, asked = 0;
   for (let seed = 1; seed <= 120; seed++) {
     const gain = 0.004 + (seed % 7) * 0.0015; // share of a full lever per week
     const { sets } = holdAthlete({ seed: seed * 31, weeks: 26, from: 0.7, to: 0.7 + gain * 26, perWeek: 2.5, noise: 0.03 });
@@ -74,11 +74,10 @@ test('the date window catches the real date about as often as it says', () => {
     if (!a || a.flat || a.far || a.reached) continue;
     asked++;
     const truth = START + (26 * 7 + 0.06 / gain * 7) * DAY;
-    if (truth >= a.early - 7 * DAY && truth <= a.late + 7 * DAY) caught++;
-    if (truth < a.early) early++;
+    if (truth >= a.early && truth <= a.late) caught++;
   }
   assert.ok(asked >= 60, 'asked ' + asked);
-  assert.ok(caught / asked > 0.65, `caught ${caught} of ${asked}`);
+  assert.ok(caught / asked > 0.7 && caught / asked < 0.92, `an 80 % range caught ${caught} of ${asked}`);
 });
 
 test('no date is promised on a flat or thin log', () => {

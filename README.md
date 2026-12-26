@@ -32,7 +32,7 @@ In calisthenics you rarely add plates. You make the lever longer. Hevy files eac
 2. **What a hold is worth.** Rohmert's endurance curve (1960) says what share of your maximum a hold of a given length uses. Load divided by share gives one strength for any variation. Reps use Epley's rule.
 3. **What is yours.** When two variations were trained close together, your own sets correct the ladder. It starts at plain physics and moves only as far as the evidence goes.
 
-The tests build athletes whose true strength is known, write their logbooks with noise, tired sets and changes of variation, and check that the line finds the truth again (within about 1% of a full lever) and that the date ranges hold as often as they claim.
+The tests build athletes whose true strength is known, write their logbooks with noise, tired sets and changes of variation, and check that the line finds the truth again (within about 2% of a full lever) and that the date ranges, meant to hold eight times out of ten, do so.
 
 **What it cannot see:** form, and how far from failure you stopped. Marks drawn as dotted lines are coaches' rules of thumb, not measurements.
 
@@ -63,7 +63,7 @@ server/app.js           sign-in and the short list of requests
 
 ## Who made it
 
-Sobre Apps is one student who trains street workout, working with Claude (Anthropic) as coding agent. Claude wrote the code, the tests and the texts.
+Sobre Apps is one student who is into street workout, working with Claude (Anthropic) as coding agent. Claude wrote the code, the tests and the texts.
 
 Moment Arm is an independent companion. It is not made, operated or endorsed by Hevy.
 

@@ -48,34 +48,43 @@ const at = (sorted, q) => sorted.length ? sorted[clamp(Math.round(q * (sorted.le
 // A small fixed random generator, so the same logbook always gives the same answer.
 const rng = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
-/** Gain per week over the last ten weeks, with an 80 % range. */
+/**
+ * Gain per week over the last ten weeks. The log is redrawn a few hundred times with
+ * some sessions counted twice and others left out: where those versions disagree is
+ * how unsure we are, both of the pace and of where the athlete stands today.
+ */
 export function pace(points, now, weeks = 10) {
   const recent = points.filter((p) => p.t >= now - weeks * WEEK && p.t <= now);
   if (recent.length < 5 || recent.at(-1).t - recent[0].t < 21 * DAY) return null;
-  const mid = at(slopes(recent), 0.5);
   const next = rng(recent.length * 7919 + Math.round(recent.at(-1).value * 1e4));
-  const boot = [];
-  for (let k = 0; k < 300; k++) {
+  const versions = [];
+  for (let k = 0; k < 400; k++) {
     const pick = Array.from({ length: recent.length }, () => recent[Math.floor(next() * recent.length)]).sort((a, b) => a.t - b.t);
     const s = slopes(pick);
-    if (s.length > 2) boot.push(at(s, 0.5));
+    if (s.length < 3) continue;
+    const slope = at(s, 0.5);
+    const today = pick.map((p) => p.value + (slope * (now - p.t)) / WEEK).sort((a, b) => a - b);
+    versions.push({ slope, today: at(today, 0.5) });
   }
-  boot.sort((a, b) => a - b);
-  return { perWeek: mid, low: at(boot, 0.1), high: at(boot, 0.9), sessions: recent.length };
+  const sorted = versions.map((v) => v.slope).sort((a, b) => a - b);
+  return { perWeek: at(slopes(recent), 0.5), low: at(sorted, 0.1), high: at(sorted, 0.9), sessions: recent.length, versions };
 }
 
 /**
- * When the line should cross a mark. Null when there is not enough to go on;
- * { flat: true } when the last weeks do not clearly go up.
+ * When the line should cross a mark: from the 10th to the 90th of every 100 versions.
+ * Null when there is not enough to go on; { flat: true } when the last weeks do not
+ * clearly go up.
  */
 export function arrival(level, target, speed, now) {
   if (level >= target) return { reached: true };
   if (!speed) return null;
   if (!(speed.low > 0)) return { flat: true };
-  const eta = (v) => now + ((target - level) / v) * WEEK;
-  const early = eta(speed.high), likely = eta(speed.perWeek), late = eta(speed.low);
+  const dates = speed.versions
+    .map((v) => (v.today >= target ? now : v.slope > 0 ? now + ((target - v.today) / v.slope) * WEEK : Infinity))
+    .sort((a, b) => a - b);
+  const early = Math.max(now + 3 * DAY, at(dates, 0.1)), likely = at(dates, 0.5), late = at(dates, 0.9);
   if (likely - now > 400 * DAY) return { far: true };
-  return { early, likely, late };
+  return { early, likely: Math.max(likely, early), late: Math.min(late, now + 900 * DAY) };
 }
 
 /** Training dose and gain in every six-week stretch of the log. */

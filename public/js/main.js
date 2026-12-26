@@ -52,8 +52,8 @@ function nextText(r) {
   if (!r.eta) return [name, 'Not enough recent sessions to see a pace yet. Five sessions over three weeks is the minimum.'];
   if (r.eta.flat) return [name, 'The last ten weeks do not clearly go up, so there is no honest date to give.'];
   if (r.eta.far) return [name, 'More than a year away at the pace of the last ten weeks.'];
-  const same = shortDate(r.eta.early) === shortDate(r.eta.late);
-  return [name, same ? `Around ${date(r.eta.likely)}, at the pace of the last ten weeks.` : `Between ${date(r.eta.early)} and ${date(r.eta.late)}, at the pace of the last ten weeks.`];
+  if (r.eta.late - r.eta.early > 365 * 86400000) return [name, `Not before ${date(r.eta.early)} at the pace of the last ten weeks, which is too uneven to give an end date.`];
+  return [name, `Between ${date(r.eta.early)} and ${date(r.eta.late)}, at the pace of the last ten weeks.`];
 }
 
 function chartBlock(r) {
@@ -219,7 +219,7 @@ function methodBlock(r) {
       h('h3', 'What is yours'),
       h('p', own),
       h('h3', 'What it cannot see'),
-      h('p', 'Form. A piked straddle or bent arms load less than the page thinks. It also takes your best set of the day as a real effort: if you stop far from failure, or log the rate of effort honestly, the line sits a little low. Dotted marks are coaches’ rules of thumb, not measurements. Dates are a range from your own pace, never a promise.'),
+      h('p', 'Form. A piked straddle or bent arms load less than the page thinks. It also takes your best set of the day as a real effort: if you always stop far from failure, the line sits a little low. Dotted marks are coaches’ rules of thumb, not measurements. Dates are a range from your own pace: tried on simulated logs, eight real dates out of ten fell inside it. Two did not.'),
       h('h3', 'Sources'),
       h('ul.sources',
         h('li', 'Body segments: P. de Leva, “Adjustments to Zatsiorsky-Seluyanov’s segment inertia parameters”, J. Biomechanics, 1996.'),
