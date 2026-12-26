@@ -370,9 +370,9 @@ const NOTES = {
 };
 function notice() {
   const key = Object.keys(NOTES).find((k) => new URLSearchParams(location.search).has(k));
-  if (!key) return;
-  hero.before(h('p.note', { role: 'status' }, NOTES[key]));
-  history.replaceState(null, '', location.pathname);
+  // Some hosts carry the sign-in code over to this address. It is used up, and has no business here.
+  if (location.search) history.replaceState(null, '', location.pathname);
+  if (key) hero.before(h('p.note', { role: 'status' }, NOTES[key]));
 }
 
 async function main() {

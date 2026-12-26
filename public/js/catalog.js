@@ -186,6 +186,8 @@ export function recognise(title, type = '') {
   const band = has(/\bbands?\b|\belastique\b|\bbanded\b/);
   const slow = has(/\b(negatives?|eccentrics?|lowering)\b/);
   const timed = /duration/.test(type);
+  // Listed as bodyweight_weighted, created as bodyweight_reps: both may carry plates.
+  const plates = /^(bodyweight_weighted|bodyweight_reps|weight_reps)$/.test(type);
 
   for (const [re, id] of [[/front lever/, 'front-lever'], [/back lever/, 'back-lever']]) {
     if (!has(re)) continue;
@@ -215,7 +217,7 @@ export function recognise(title, type = '') {
     if (has(/one arm/)) return has(/assisted/) ? off('help for the second arm is unknown') : { family: 'pull', variation: 'one-arm' };
     if (has(/archer|typewriter/)) return { family: 'pull', variation: 'archer' };
     if (has(/assisted/) || /assisted/.test(type)) return { family: 'pull', variation: 'assisted' };
-    if (has(/weighted|\+/) || type === 'bodyweight_reps' || type === 'weight_reps') return { family: 'pull', variation: 'weighted' };
+    if (has(/weighted|\+/) || plates) return { family: 'pull', variation: 'weighted' };
     return { family: 'pull', variation: has(/chin up/) ? 'chin' : 'pull' };
   }
   if (has(/\bdip\b/)) {
@@ -224,13 +226,13 @@ export function recognise(title, type = '') {
     if (band) return off(BAND);
     if (slow) return off('negatives are easier than reps');
     if (has(/assisted/) || /assisted/.test(type)) return { family: 'dip', variation: 'assisted' };
-    if (has(/weighted|\+/) || type === 'bodyweight_reps' || type === 'weight_reps') return { family: 'dip', variation: 'weighted' };
+    if (has(/weighted|\+/) || plates) return { family: 'dip', variation: 'weighted' };
     return { family: 'dip', variation: has(/\brings?\b/) ? 'ring' : 'dip' };
   }
   if (has(/handstand push up|pike push up|pike press|\bpike\b.*push/)) {
     if (slow) return off('negatives are easier than reps');
     if (has(/pike/)) return { family: 'hspu', variation: has(/elevated|raised|feet|box|bench|decline/) ? 'box' : 'pike' };
-    return { family: 'hspu', variation: has(/weighted/) || type === 'bodyweight_reps' ? 'weighted' : 'hspu' };
+    return { family: 'hspu', variation: has(/weighted/) || plates ? 'weighted' : 'hspu' };
   }
   if (has(/push up/)) {
     if (timed || has(/\b(plank|hold|renegade|burpee|scap|scapular)\b/)) return off('not a full push-up');
@@ -241,7 +243,7 @@ export function recognise(title, type = '') {
     if (has(/\b(knees?|kneeling|genoux)\b/)) return { family: 'push-up', variation: 'knee' };
     if (has(/\b(incline|hands elevated|hands raised|wall)\b/)) return has(/wall/) ? off('too light to say much') : { family: 'push-up', variation: 'incline' };
     if (has(/\b(decline|feet elevated|feet raised)\b/)) return { family: 'push-up', variation: 'decline' };
-    if (has(/weighted/) || type === 'bodyweight_reps' || type === 'weight_reps') return { family: 'push-up', variation: 'weighted' };
+    if (has(/weighted/) || plates) return { family: 'push-up', variation: 'weighted' };
     if (has(/\b(diamond|close|triangle)\b/)) return { family: 'push-up', variation: 'close' };
     if (has(/\brings?\b/)) return { family: 'push-up', variation: 'ring' };
     return { family: 'push-up', variation: 'push' };

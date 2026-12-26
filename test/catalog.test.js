@@ -10,15 +10,15 @@ const place = (t, type) => {
 test('Hevy built-in exercises land where a calisthenics athlete expects', () => {
   const cases = [
     ['Pull Up', 'reps_only', 'pull/pull'], ['Chin Up', 'reps_only', 'pull/chin'],
-    ['Pull Up (Weighted)', 'bodyweight_reps', 'pull/weighted'], ['Pull Up (Assisted)', 'bodyweight_assisted_reps', 'pull/assisted'],
+    ['Pull Up (Weighted)', 'bodyweight_weighted', 'pull/weighted'], ['Pull Up (Assisted)', 'bodyweight_assisted', 'pull/assisted'],
     ['Pull Up (Band)', 'reps_only', 'off'], ['Kipping Pull Up', 'reps_only', 'off'], ['Scapular Pull Ups', 'reps_only', 'off'],
     ['Negative Pull Up', 'reps_only', 'off'], ['Wide Pull Up', 'reps_only', 'pull/pull'], ['Sternum Pull up (Gironda)', 'reps_only', 'off'],
-    ['Chin Up (Weighted)', 'bodyweight_reps', 'pull/weighted'], ['Muscle Up', 'reps_only', 'off'],
-    ['Chest Dip', 'reps_only', 'dip/dip'], ['Triceps Dip', 'reps_only', 'dip/dip'], ['Chest Dip (Weighted)', 'bodyweight_reps', 'dip/weighted'],
-    ['Triceps Dip (Assisted)', 'bodyweight_assisted_reps', 'dip/assisted'], ['Ring Dips', 'reps_only', 'dip/ring'], ['Bench Dip', 'reps_only', 'off'],
+    ['Chin Up (Weighted)', 'bodyweight_weighted', 'pull/weighted'], ['Muscle Up', 'reps_only', 'off'],
+    ['Chest Dip', 'reps_only', 'dip/dip'], ['Triceps Dip', 'reps_only', 'dip/dip'], ['Chest Dip (Weighted)', 'bodyweight_weighted', 'dip/weighted'],
+    ['Triceps Dip (Assisted)', 'bodyweight_assisted', 'dip/assisted'], ['Ring Dips', 'reps_only', 'dip/ring'], ['Bench Dip', 'reps_only', 'off'],
     ['Push Up', 'reps_only', 'push-up/push'], ['Kneeling Push Up', 'reps_only', 'push-up/knee'], ['Incline Push Ups', 'reps_only', 'push-up/incline'],
     ['Decline Push Up', 'reps_only', 'push-up/decline'], ['Diamond Push Up', 'reps_only', 'push-up/close'], ['One-Arm Push-Up', 'reps_only', 'push-up/one-arm'],
-    ['Push Up (Weighted)', 'bodyweight_reps', 'push-up/weighted'], ['Clap Push Ups', 'reps_only', 'off'], ['Plank Pushup', 'reps_only', 'off'],
+    ['Push Up (Weighted)', 'bodyweight_weighted', 'push-up/weighted'], ['Clap Push Ups', 'reps_only', 'off'], ['Plank Pushup', 'reps_only', 'off'],
     ['Pike Pushup', 'reps_only', 'hspu/pike'], ['Handstand Push Up', 'reps_only', 'hspu/hspu'],
     ['Front Lever Hold', 'duration', 'front-lever/full'], ['Front Lever Raise', 'reps_only', 'off'], ['L-Sit Hold', 'duration', 'l-sit/full'],
     ['Pistol Squat', 'reps_only', 'one-leg/pistol'], ['Assisted Pistol Squats', 'reps_only', 'off'], ['Squat (Bodyweight)', 'reps_only', 'one-leg/squat'],
@@ -54,4 +54,11 @@ test('every ladder gets heavier as it goes, and the full lever is 1', () => {
     assert.deepEqual([...loads].sort((a, b) => a - b), loads, f.id);
     assert.equal(loads.at(-1), 1);
   }
+});
+
+test('an exercise that carries plates is weighted, whatever name Hevy gives its type', () => {
+  for (const type of ['bodyweight_weighted', 'bodyweight_reps', 'weight_reps']) {
+    assert.equal(place('Pull ups', type), 'pull/weighted'); assert.equal(place('HSPU', type), 'hspu/weighted'); assert.equal(place('Dips', type), 'dip/weighted');
+  }
+  for (const type of ['bodyweight_assisted', 'bodyweight_assisted_reps']) assert.equal(place('Pull ups', type), 'pull/assisted');
 });

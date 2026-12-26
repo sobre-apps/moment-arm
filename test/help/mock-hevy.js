@@ -41,7 +41,7 @@ export function mockHevy({ now = Date.now(), life = 3600, routineLimit = false, 
     const token = (req.headers.authorization || '').replace('Bearer ', '');
     if (!(access.get(token) > Date.now())) return send(401, { error: 'Unauthorized' });
     if (url.pathname === '/v1/user/info') return send(200, { data: { id: 'u1', username: 'bar_athlete', name: 'Bar Athlete', url: 'https://hevy.com/user/bar_athlete', weight_unit: 'kg', distance_unit: 'kilometers', is_pro: false } });
-    const library = [...athlete.templates, { id: '79D0BB3A', title: 'Bench Press (Barbell)', type: 'weight_reps', is_custom: false }];
+    const library = [...athlete.templates, { id: '79D0BB3A', title: 'Bench Press (Barbell)', type: 'weight_reps', is_custom: false }, ...log.templates];
     if (url.pathname === '/v1/exercise_templates' && req.method === 'GET') return send(...page(library, url.searchParams, 'exercise_templates', 100));
     if (url.pathname === '/v1/body_measurements') return send(...page(athlete.weights, url.searchParams, 'body_measurements', 10));
     const h = url.pathname.match(/^\/v1\/exercise_history\/(.+)$/);
@@ -49,7 +49,7 @@ export function mockHevy({ now = Date.now(), life = 3600, routineLimit = false, 
     if (url.pathname === '/v1/routines' && req.method === 'POST') {
       if (routineLimit) return send(403, { error: 'routine_limit_exceeded', message: 'Routine limit exceeded. Free accounts can have up to 4 routines.' });
       const r = JSON.parse(body).routine;
-      const ok = r && typeof r.title === 'string' && Array.isArray(r.exercises) && r.exercises.every((e) => library.concat(log.templates).some((t) => t.id === e.exercise_template_id)
+      const ok = r && typeof r.title === 'string' && Array.isArray(r.exercises) && r.exercises.every((e) => library.some((t) => t.id === e.exercise_template_id)
         && Array.isArray(e.sets) && e.sets.every((s) => ['warmup', 'normal', 'failure', 'dropset'].includes(s.type)
           && [s.reps, s.duration_seconds, s.distance_meters].every((v) => v === null || Number.isInteger(v)) && (s.weight_kg === null || typeof s.weight_kg === 'number')));
       if (!ok) return send(400, { error: 'Invalid request body' });
@@ -57,8 +57,11 @@ export function mockHevy({ now = Date.now(), life = 3600, routineLimit = false, 
     }
     if (url.pathname === '/v1/exercise_templates' && req.method === 'POST') {
       const e = JSON.parse(body).exercise; const id = randomUUID();
-      if (!e?.title || !['weight_reps', 'reps_only', 'bodyweight_reps', 'bodyweight_assisted_reps', 'duration', 'weight_duration', 'distance_duration', 'short_distance_weight'].includes(e.exercise_type)) return send(400, { error: 'Invalid request body' });
-      log.templates.push({ id, ...e }); return send(200, { id });
+      if (!e?.title || !['weight_reps', 'reps_only', 'bodyweight_reps', 'bodyweight_assisted_reps', 'duration', 'weight_duration', 'distance_duration', 'short_distance_weight'].includes(e.exercise_type)) return send(400, { error: { issues: [{ code: 'invalid_enum_value' }], name: 'ZodError' } });
+      // As seen on 26 December 2026: the answer is the bare id, and the type comes back under another name.
+      const type = { bodyweight_reps: 'bodyweight_weighted', bodyweight_assisted_reps: 'bodyweight_assisted' }[e.exercise_type] || e.exercise_type;
+      log.templates.push({ id, title: e.title, type, is_custom: true });
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); res.end(id); return;
     }
     return send(404, { error: 'not found' });
   });

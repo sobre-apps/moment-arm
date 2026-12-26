@@ -9,7 +9,7 @@ import { FAMILIES } from '../public/js/catalog.js';
 const NOW = Date.parse('2026-12-26T02:00:00Z');
 const templates = [
   { id: 'fl', title: 'Tuck front lever', type: 'duration', is_custom: true }, { id: 'fl2', title: 'Front lever', type: 'duration', is_custom: true },
-  { id: 'pu', title: 'Pull Up', type: 'reps_only' }, { id: 'pw', title: 'Pull Up (Weighted)', type: 'bodyweight_reps' }, { id: 'pa', title: 'Pull Up (Assisted)', type: 'bodyweight_assisted_reps' },
+  { id: 'pu', title: 'Pull Up', type: 'reps_only' }, { id: 'pw', title: 'Pull Up (Weighted)', type: 'bodyweight_weighted' }, { id: 'pa', title: 'Pull Up (Assisted)', type: 'bodyweight_assisted' },
   { id: 'ps', title: 'Push Up', type: 'reps_only' }, { id: 'hs', title: 'Handstand Push Up', type: 'reps_only' }, { id: 'pi', title: 'Pistol Squat', type: 'reps_only' }, { id: 'ls', title: 'L-Sit Hold', type: 'duration' },
 ];
 const set = (ago, o) => ({ workout_id: 'w' + ago, workout_start_time: new Date(NOW - ago * DAY).toISOString(), set_type: 'normal', weight_kg: null, reps: null, duration_seconds: null, rpe: null, ...o });

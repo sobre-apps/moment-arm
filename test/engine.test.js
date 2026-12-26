@@ -157,9 +157,9 @@ test('reading a Hevy history end to end', () => {
   const entry = (day, o) => ({ workout_id: 'w' + day, workout_start_time: new Date(START + day * DAY).toISOString(), set_type: 'normal', weight_kg: null, reps: null, duration_seconds: null, rpe: null, ...o });
   const log = readLog({
     templates: [
-      { id: 'A', title: 'Tuck front lever', type: 'duration', is_custom: true }, { id: 'B', title: 'Pull Up (Weighted)', type: 'bodyweight_reps' },
+      { id: 'A', title: 'Tuck front lever', type: 'duration', is_custom: true }, { id: 'B', title: 'Pull Up (Weighted)', type: 'bodyweight_weighted' },
       { id: 'C', title: 'Pull Up (Band)', type: 'reps_only' }, { id: 'D', title: 'Bench Press (Barbell)', type: 'weight_reps' }, { id: 'E', title: 'Morning statics', type: 'duration', is_custom: true },
-      { id: 'F', title: 'Pull Up (Assisted)', type: 'bodyweight_assisted_reps' },
+      { id: 'F', title: 'Pull Up (Assisted)', type: 'bodyweight_assisted' },
     ],
     history: {
       A: [entry(1, { duration_seconds: 12 }), entry(1, { duration_seconds: 5, set_type: 'warmup' }), entry(8, { reps: 15 })],

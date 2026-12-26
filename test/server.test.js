@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, seal, unseal } from '../server/app.js';
 import { mockHevy } from './help/mock-hevy.js';
+import { connect, library, loadAthlete, saveRoutine } from '../public/js/hevy.js';
+import { family } from '../public/js/catalog.js';
+import { exerciseName } from '../public/js/words.js';
 
 /** A browser small enough for these tests: it keeps cookies and follows our redirects. */
 function visitor(env, origin = 'https://moment-arm.test') {
@@ -103,4 +106,31 @@ test('without keys the page still opens, just not connected', async () => {
   const v = visitor({});
   assert.deepEqual(await (await v.ask('/api/session')).json(), { connected: false, ready: false });
   assert.equal((await v.ask('/login')).headers.get('location'), '/?setup');
+});
+
+test('the page reads the log and saves a session, creating the exercise it needs', async () => {
+  const { hevy, v, back } = await signedIn();
+  const real = globalThis.fetch;
+  try {
+    await v.ask(back.pathname + back.search);
+    globalThis.fetch = (to, init = {}) => (typeof to === 'string' && to.startsWith('api')
+      ? v.ask('/' + to, { ...init, headers: { ...init.headers, origin: 'https://moment-arm.test' } }) : real(to, init));
+    const athlete = await loadAthlete(await connect());
+    assert.ok(Object.values(athlete.history).some((sets) => sets.length > 0));
+    const fam = family('front-lever');
+    await saveRoutine({
+      parts: [{ fam, plan: [{ variation: 'half', sets: 3, seconds: 4, rest: 150 }] }], title: 'Front lever, next session',
+      missing: [{ fam, v: 'half' }], templateFor: (f, id) => athlete.library[`${f.id}/${id}`], nameOf: exerciseName, athlete,
+    });
+    assert.equal(hevy.log.templates[0].title, 'Half lay front lever');
+    assert.equal(hevy.log.routines[0].exercises[0].exercise_template_id, hevy.log.templates[0].id);
+  } finally { globalThis.fetch = real; hevy.server.close(); }
+});
+
+test('a variation nobody logged borrows the pull-up before the chin-up', () => {
+  const all = library([
+    { id: 'c', title: 'Chin Up (Weighted)', type: 'bodyweight_weighted' }, { id: 'p', title: 'Pull Up (Weighted)', type: 'bodyweight_weighted' },
+    { id: 'chin', title: 'Chin Up', type: 'reps_only' },
+  ]);
+  assert.deepEqual(all, { 'pull/weighted': 'p', 'pull/chin': 'chin' });
 });

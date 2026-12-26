@@ -13,9 +13,13 @@ async function call(path, body, tries = 0) {
   const res = await fetch('api' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
   // Reading can wait its turn. Writing is never sent twice.
   if (res.status === 429 && !body && tries < 3) { await wait([4000, 12000, 30000][tries]); return call(path, body, tries + 1); }
-  if (res.ok) return res.status === 204 ? null : res.json();
-  const detail = await res.json().catch(() => ({}));
-  throw Object.assign(new Error(say[res.status] || detail.message || detail.error || `Hevy answered with an error (${res.status}). Try again in a moment.`), { status: res.status });
+  // Hevy answers in JSON, except for a new exercise: there it sends back the bare id.
+  const text = await res.text();
+  let data = text;
+  try { data = JSON.parse(text); } catch { /* plain text, keep it */ }
+  if (res.ok) return data === '' ? null : data;
+  const reason = [data?.message, data?.error].find((x) => typeof x === 'string');
+  throw Object.assign(new Error(say[res.status] || reason || `Hevy answered with an error (${res.status}). Try again in a moment.`), { status: res.status });
 }
 
 /** Are we connected? Never throws: the page also works without a server. */
@@ -57,18 +61,25 @@ export async function loadAthlete(session, progress) {
   const wanted = templates.filter((t) => recognise(t.title, t.type) || overrides[t.id]);
   const history = {};
   let done = 0;
-  await pool(wanted, 5, async (t) => {
+  await pool(wanted, 8, async (t) => {
     // An exercise never logged may come back as "not found" rather than as an empty list.
     const r = await call(`/v1/exercise_history/${encodeURIComponent(t.id)}`).catch((e) => { if (e.status === 404) return {}; throw e; });
     history[t.id] = r.exercise_history || [];
     progress?.(`Reading your bodyweight sets from Hevy: ${++done} of ${wanted.length} exercises`);
   });
-  const library = {};
-  for (const t of templates) {
+  return { sample: false, user: info.data || info, templates: wanted, history, weights, library: library(templates) };
+}
+
+/** For a variation nobody logged yet: which of the account's exercises to use. */
+export function library(templates) {
+  const out = {};
+  // "Weighted" and "assisted" mean the pull-up first, and the chin-up only if there is nothing else.
+  const chin = (t) => /chin/i.test(t.title) ? 1 : 0;
+  for (const t of [...templates].sort((a, b) => chin(a) - chin(b))) {
     const r = recognise(t.title, t.type);
-    if (r && !r.off) library[`${r.family}/${r.variation}`] ??= t.id;
+    if (r && !r.off) out[`${r.family}/${r.variation}`] ??= t.id;
   }
-  return { sample: false, user: info.data || info, templates: wanted, history, weights, library };
+  return out;
 }
 
 const MUSCLE = { planche: 'shoulders', 'l-sit': 'abdominals', 'one-leg': 'quadriceps', 'push-up': 'chest', hspu: 'shoulders', dip: 'chest' };
@@ -84,7 +95,7 @@ export async function saveRoutine({ parts, title, missing, templateFor, nameOf, 
       exercise_type: fam.kind === 'hold' ? 'duration' : variation.added ? 'bodyweight_reps' : variation.assist ? 'bodyweight_assisted_reps' : 'reps_only',
       muscle_group: MUSCLE[fam.id] || 'lats', other_muscles: [],
     } });
-    athlete.library[`${fam.id}/${v}`] = String(r.id ?? r);
+    athlete.library[`${fam.id}/${v}`] = String(r?.id ?? r);
   }
   return call('/v1/routines', toRoutine(parts, templateFor, title, 'From Moment Arm. Stop each set before your form goes.'));
 }
