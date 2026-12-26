@@ -226,7 +226,7 @@ function methodBlock(r) {
   return h('details.reading', h('summary', h('h2', 'Where the numbers come from'), h('span', 'And what they cannot tell you')),
     h('div.method',
       h('h3', 'What a position weighs'),
-      h('p', 'For levers, planches and L-sits, the page keeps a small model of a body: how heavy each part is, how long, and where its weight sits. Straighten the legs and that weight moves away from the shoulders. The distance is the moment arm, and it sets the load. For pull-ups and dips, what moves is you minus your forearms and hands, plus or minus the plates. Push-ups use shares read on force plates.'),
+      h('p', 'For levers, planches and L-sits, the page keeps a small model of a body: how heavy each part is, how long, and where its weight sits. Straighten the legs and that weight moves away from the shoulders. The distance is the moment arm, and it sets the load. Positions are taken strict: thighs vertical in an advanced tuck, legs 100 degrees apart in a straddle. For pull-ups and dips, what moves is you minus your forearms and hands, plus or minus the plates. Push-ups use shares read on force plates.'),
       h('h3', 'What a hold is worth'),
       h('p', 'A short hold uses nearly all your strength, a long one a smaller share. That curve has been measured since 1960. It lets a 15-second advanced tuck and a 4-second straddle land on the same height. Beyond 30 seconds, or 20 reps, a set says more about endurance than strength, so it stops counting for more.'),
       h('h3', 'What is yours'),
